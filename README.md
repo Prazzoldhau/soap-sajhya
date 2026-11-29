@@ -68,3 +68,40 @@ set FIELD_KEY=...
 python manage.py migrate
 python manage.py runserver
 ```
+
+## Deploying to cPanel (shared hosting)
+
+Same approach as the shree-nerog project: cPanel's **Setup Python App** (Phusion Passenger). Needs
+Python 3.10+.
+
+1. **Create a MySQL database and user for this app** (cPanel → MySQL® Databases, or `uapi Mysql
+   create_database`/`create_user`/`set_privileges_on_database`) - separate from any database used by
+   another app on the account. Note the real names cPanel gives them (it prefixes both with the
+   account username, e.g. `madhyapu_sajhyavault`).
+2. **Clone the repo directly under the home directory**, not inside `repositories/` - Passenger on this
+   host couldn't detect the application type when the app root was nested under `repositories/`:
+   - Git™ Version Control → Create → Clone URL `https://github.com/Prazzoldhau/soap-sajhya.git` →
+     Repository Path `soap-sajhya`.
+3. **Fix the folder permission right away** - cloning leaves the top folder `700`, which also breaks
+   Passenger's app-type detection:
+   ```
+   chmod 755 /home2/<user>/soap-sajhya
+   ```
+4. **Setup Python App → Create Application**: Application root `soap-sajhya`, Application URL
+   `soap.sajhya.com`, Startup file `passenger_wsgi.py`, Entry point `application`.
+5. **Add the environment variables** from the table above (use the real MySQL name/user from step 1,
+   `ALLOWED_HOSTS=soap.sajhya.com`, `CSRF_TRUSTED_ORIGINS=https://soap.sajhya.com`, `DEBUG=False`, and
+   the same `FIELD_KEY` used elsewhere if patient records need to carry over - otherwise generate a
+   fresh one for this instance).
+6. **Install and migrate**, in that app's own "enter the virtualenv" terminal command:
+   ```
+   pip install -r requirements.txt
+   python manage.py migrate
+   python manage.py collectstatic --noinput
+   ```
+7. **Restart the app**, then open `soap.sajhya.com`. If it only shows a bare directory listing, that's
+   Passenger not routing at all (check the folder permission from step 3 and the `.htaccess` cPanel
+   generated in the domain's document root); if it's a 500, check that `pip install` actually ran in
+   *this* app's own virtualenv (re-copy the exact "enter the virtualenv" command from this app's own
+   Setup Python App page) and check `<app root>/stderr.log` for the traceback.
+8. Once the domain's SSL certificate is confirmed working, set `SECURE_SSL=True` and restart again.
