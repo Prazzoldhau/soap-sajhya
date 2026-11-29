@@ -1,0 +1,81 @@
+import json
+
+from django.http import JsonResponse
+from django.shortcuts import render
+from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views.decorators.http import require_POST
+
+from . import clinical
+from .clinical import ClinicalError
+from .visit_reasons import describe as describe_visit_reasons
+
+
+@ensure_csrf_cookie
+def index(request):
+    return render(request, "clinic/index.html")
+
+
+def _s(args, key):
+    return str(args.get(key) or "")
+
+
+def _run(cmd, args):
+    # this demo has no vault/login concept yet (one shared instance) - these report "already unlocked, no
+    # licence enforcement" so the frontend's normal boot sequence goes straight to the dashboard
+    if cmd == "status":
+        return {"exists": True, "unlocked": True, "localKey": True, "folder": "", "version": "webapp-demo"}
+    if cmd in ("unlockLocal", "unlock", "create", "createLocal"):
+        return {"unlocked": True}
+    if cmd == "lock":
+        return {"unlocked": False}
+    if cmd == "license":
+        return {"state": "Active", "enforced": False, "canWrite": True, "message": ""}
+
+    if cmd == "ping":
+        return {"pong": True}
+    if cmd == "visitReasons":
+        return describe_visit_reasons()
+    if cmd == "dashboard":
+        return clinical.dashboard()
+    if cmd == "letterhead":
+        return clinical.get_letterhead()
+    if cmd == "saveLetterhead":
+        return clinical.save_letterhead(args.get("letterhead") or {})
+    if cmd == "patients":
+        return clinical.list_patients()
+    if cmd == "patient":
+        return clinical.get_patient(_s(args, "id"))
+    if cmd == "savePatient":
+        return clinical.save_patient(args.get("patient") or {}, args.get("id"))
+    if cmd == "notes":
+        return clinical.list_notes(_s(args, "patientId"))
+    if cmd == "note":
+        return clinical.get_note(_s(args, "id"))
+    if cmd == "saveNote":
+        return clinical.save_note(_s(args, "patientId"), args.get("note") or {}, args.get("id"))
+    if cmd == "finaliseNote":
+        return clinical.finalise_note(_s(args, "id"))
+    if cmd == "addendum":
+        return clinical.add_addendum(_s(args, "id"), _s(args, "text"), _s(args, "author"))
+    if cmd == "deleteNote":
+        clinical.delete_draft(_s(args, "id"))
+        return {"deleted": True}
+    raise ClinicalError("Unknown command.")
+
+
+@require_POST
+def bridge(request):
+    try:
+        body = json.loads(request.body or "{}")
+    except json.JSONDecodeError:
+        return JsonResponse({"id": None, "ok": False, "error": "Bad request."})
+    rid = body.get("id")
+    cmd = body.get("cmd", "")
+    args = body.get("args") or {}
+    try:
+        data = _run(cmd, args)
+        return JsonResponse({"id": rid, "ok": True, "data": data})
+    except ClinicalError as e:
+        return JsonResponse({"id": rid, "ok": False, "error": str(e)})
+    except Exception as e:  # noqa: BLE001 - mirrors the desktop app's catch-all, shown to the user as a plain message
+        return JsonResponse({"id": rid, "ok": False, "error": f"Something went wrong: {e}"})

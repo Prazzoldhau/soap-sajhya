@@ -1,0 +1,17 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sajhya SOAP (demo)</title>
+<link rel="stylesheet" href="{% static 'clinic/style.css' %}">
+</head>
+<body>
+<div id="root"></div>
+<script id="csrf-token" type="application/json">"{{ csrf_token }}"</script>
+<script src="{% static 'clinic/presets.js' %}"></script>
+<script src="{% static 'clinic/app.js' %}"></script>
+</body>
+</html>
