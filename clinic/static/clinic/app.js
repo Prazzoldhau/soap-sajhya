@@ -86,11 +86,7 @@
   }
   function datalist(id, items) { return h("datalist", { id }, items.map((i) => h("option", { value: i }))); }
 
-  // ------------------------------------------------------------------ idle lock
-  let lastActive = Date.now(), unlocked = false, localMode = false;   // localMode: the vault opens by itself with this Windows account, no passphrase
-  ["click", "keydown", "mousemove", "scroll"].forEach((ev) => window.addEventListener(ev, () => { lastActive = Date.now(); }, true));
-  setInterval(() => { const limit = (localMode ? 30 : 10) * 60 * 1000; if (unlocked && Date.now() - lastActive > limit) doLock(`Locked after ${localMode ? 30 : 10} minutes of no use.`); }, 15000);
-  async function doLock(message) { try { await call("lock"); } catch { } unlocked = false; state.patient = null; hist = []; pos = -1; if (localMode) localLockScreen(message); else unlockScreen(message); }
+  let unlocked = false, localMode = false;   // localMode: no passphrase is asked for (this demo always runs in this mode - see Bridge.status)
 
   const state = { patients: [], patient: null, tab: "notes", search: "" };
 
@@ -280,13 +276,8 @@
     const list = h("div", { class: "plist" }), main = h("div", { class: "main" });
     const search = h("input", { placeholder: "Search by patient ID...", value: state.search });
     const add = h("button", { class: "primary" }, "New patient");
-    const lockB = h("button", {}, "Lock"), backB = h("button", {}, "Backup");
     const setB = h("button", {}, "Settings"); setB.addEventListener("click", () => settingsScreen());
-    const home = h("button", { title: "Dashboard" }, "⌂ Home"); home.addEventListener("click", () => dashboard());
-    const nb = h("button", { title: "Back (Alt+Left)" }, "◀ Back"), nf = h("button", { title: "Forward (Alt+Right)" }, "Forward ▶");
-    nb.addEventListener("click", () => go(-1)); nf.addEventListener("click", () => go(1)); state.navBack = nb; state.navFwd = nf;
-    lockB.addEventListener("click", () => doLock());
-    backB.addEventListener("click", async () => { try { const r = await call("backup"); if (r.saved) alert("Encrypted backup saved:\n" + r.path); } catch (e) { alert(e.message); } });
+    const brand = h("span", { class: "brand", title: "Dashboard" }, "Sajhya SOAP"); brand.addEventListener("click", () => dashboard());
     add.addEventListener("click", () => patientForm(null));
     const paint = () => {
       clear(list); const terms = state.search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -297,7 +288,7 @@
     };
     search.addEventListener("input", () => { state.search = search.value; paint(); });
     show(h("div", { class: "app" },
-      h("div", { class: "top" }, home, nb, nf, h("span", { class: "brand" }, "Sajhya Vault"), h("span", { class: "badge good" }, "Private · on this computer"), h("span", { class: "grow" }), setB, backB, lockB),
+      h("div", { class: "top" }, brand, h("span", { class: "grow" }), setB),
       h("div", { class: "body" }, h("div", { class: "side" }, h("div", { class: "tools" }, search, add), list), main)));
     state.main = main; state.paintList = paint; state.searchBox = search; paint(); paintNav();
     if (state.patient) { const r = replaying; replaying = true; openPatient(state.patient.id); replaying = r; } else { const r = replaying; replaying = true; dashboard(); replaying = r; }
@@ -419,44 +410,11 @@
     const save = h("button", { class: "primary" }, "Save letterhead");
     save.addEventListener("click", async () => { try { state.letterhead = await call("saveLetterhead", { letterhead: l }); setErr(err, ""); save.textContent = "Saved ✓"; setTimeout(() => (save.textContent = "Save letterhead"), 1500); } catch (e) { setErr(err, e.message); } });
     drawPreview();
-    // the key for the Sajhya exercise library: kept encrypted in the vault, never shown again once saved
-    const keyStatus = h("div", { class: "muted small" }), keyBox = h("input", { type: "password", placeholder: "Paste the library key here", autocomplete: "off" }), keyErr = errBox();
-    const showKey = (set) => { keyStatus.textContent = set ? "A library key is saved. It cannot be shown again; paste a new one to replace it." : "No library key is saved. Exercise pictures and the exercise library need one."; };
-    call("libraryKeyStatus").then((r) => showKey(r.set)).catch(() => {});
-    const keySave = h("button", {}, "Save key"), keyClear = h("button", {}, "Remove key");
-    keySave.addEventListener("click", async () => { try { const r = await call("saveLibraryKey", { key: keyBox.value }); keyBox.value = ""; showKey(r.set); setErr(keyErr, ""); } catch (e) { setErr(keyErr, e.message); } });
-    keyClear.addEventListener("click", async () => { try { const r = await call("saveLibraryKey", { key: "" }); showKey(r.set); setErr(keyErr, ""); } catch (e) { setErr(keyErr, e.message); } });
-    const keyPanel = h("div", { class: "panel" }, h("h2", {}, "Exercise library key"),
-      h("p", { class: "muted small" }, "The Sajhya exercise library on sajhya.com needs a key. Ask whoever looks after the website for it. It is sent only to sajhya.com, with no patient information, and is kept encrypted in this vault."),
-      keyStatus, h("div", { class: "row", style: "margin-top:8px" }, keyBox, keySave, keyClear), keyErr);
-    // how the vault is opened: with a passphrase, or by itself for this Windows user
-    const secErr = errBox(), secBody = h("div");
-    const drawSecurity = () => {
-      clear(secBody);
-      if (localMode) {
-        const np = h("input", { type: "password", autocomplete: "off", placeholder: "New passphrase (at least 10 characters)" }), np2 = h("input", { type: "password", autocomplete: "off", placeholder: "Type it again" });
-        const go = h("button", {}, "Use a passphrase instead");
-        go.addEventListener("click", async () => {
-          try { if (np.value.length < 10) throw new Error("The passphrase needs at least 10 characters."); if (np.value !== np2.value) throw new Error("The two passphrases are not the same."); await call("usePassphrase", { newPassphrase: np.value }); localMode = false; setErr(secErr, ""); drawSecurity(); }
-          catch (e) { setErr(secErr, e.message); }
-        });
-        secBody.append(h("p", {}, h("b", {}, "Opens by itself for this Windows user. "), "No passphrase is asked for. The records are still encrypted on disk; a copied folder or backup is unreadable on another computer or Windows account, and the recovery key is the way in there."), h("div", { class: "row" }, np, np2, go));
-      } else {
-        const go = h("button", {}, "Stop asking for a passphrase on this computer");
-        go.addEventListener("click", async () => {
-          if (!confirm("The program will open by itself for this Windows user. The recovery key (shown when the vault was made) becomes the way in on a new computer or if this Windows account is reset. Keep it safe. Continue?")) return;
-          try { await call("useLocalKey"); localMode = true; setErr(secErr, ""); drawSecurity(); } catch (e) { setErr(secErr, e.message); }
-        });
-        secBody.append(h("p", {}, h("b", {}, "Opens with a passphrase. "), "The passphrase is asked for each time the program starts and after the idle time."), h("div", { class: "row" }, go));
-      }
-    };
-    drawSecurity();
-    const securityPanel = h("div", { class: "panel" }, h("h2", {}, "How the vault opens"), secBody, secErr);
-    main.append(h("h1", {}, "Letterhead"), h("p", { class: "muted" }, "Printed at the top of every SOAP note and treatment plan, with a signature line at the end. It is kept encrypted with your other records."),
+    main.append(h("h1", {}, "Letterhead"), h("p", { class: "muted" }, "Printed at the top of every SOAP note and treatment plan, with a signature line at the end."),
       h("div", { class: "panel" }, h("div", { class: "grid two" }, text("clinicName", "Clinic name"), text("tagline", "Tagline (optional)"), text("address", "Address"), text("phone", "Phone"), text("email", "Email"),
         text("registration", "Registration number", "e.g. NHPC no."), text("therapistName", "Therapist name"), text("qualification", "Qualification", "e.g. BPT, MPT")),
         h("div", { class: "row", style: "margin-top:12px" }, field("Logo (PNG or JPEG)", file), clearLogo)),
-      h("h3", {}, "Preview"), h("div", { class: "panel" }, preview), err, h("div", { class: "row" }, save), securityPanel, keyPanel, licensePanel(state.license));
+      h("h3", {}, "Preview"), h("div", { class: "panel" }, preview), err, h("div", { class: "row" }, save), licensePanel(state.license));
   }
 
   // ------------------------------------------------------------------ dashboard (home)
