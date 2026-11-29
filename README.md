@@ -10,15 +10,20 @@ accounts yet) at `soap.sajhya.com`.
 - `clinic/` - the app: `models.py` (a generic `Document` table mirroring the desktop app's encrypted
   DocumentStore - one JSON record per patient/note/plan/etc.), `store.py` (put/get/list/delete),
   `clinical.py` (ported from the desktop app's `ClinicData.cs`: patients, SOAP notes, dashboard,
-  letterhead), `visit_reasons.py` (ported from `VisitReasons.cs`), `views.py` (one `/api/bridge`
-  endpoint that speaks the exact same `{id, cmd, args}` -> `{id, ok, data|error}` protocol the desktop
-  app's native bridge used).
+  letterhead), `visit_reasons.py` (ported from `VisitReasons.cs`), `scales.py` (ported from
+  `ScaleLibrary.cs`/`ScaleScoring.cs`), `views.py` (one `/api/bridge` endpoint that speaks the exact same
+  `{id, cmd, args}` -> `{id, ok, data|error}` protocol the desktop app's native bridge used).
+- `clinic/decision/` - the decision-support engine, ported module-for-module from the desktop app's
+  `SajhyaVault.Core/DecisionSupport/` (`data.py` <- `DecisionSupportData.cs` is the orchestration layer;
+  the rest are the domain model, forms, special tests, red-flag rules, classification, and the
+  treatment-plan algorithm and its ergonomics/findings rule sets).
 - `clinic/static/clinic/` and `clinic/templates/clinic/index.html` - the actual desktop app's frontend
-  (`app.js`, `presets.js`, `style.css`, fonts), copied over almost unchanged. The only edit is the
-  `call()` function: it now does a `fetch()` to `/api/bridge` instead of talking to WebView2's native
-  message bridge. Keeping this file close to the original is deliberate - the same speciality forms,
-  pain sliders, print layout etc. all come along for free and stay easy to compare against the desktop
-  app.
+  (`app.js`, `decision-support.js`, `presets.js`, `style.css`, fonts), copied over almost unchanged. The
+  only edits are the `call()` function (now does a `fetch()` to `/api/bridge` instead of talking to
+  WebView2's native message bridge) and swapping patient name for patient code throughout, to match the
+  no-demographic-data design below. Keeping these files close to the original is deliberate - the same
+  speciality forms, pain sliders, print layout etc. all come along for free and stay easy to compare
+  against the desktop app.
 
 ## What works right now
 
@@ -36,6 +41,23 @@ end-to-end through the real browser UI, not just the API - including checking th
 phase-status change, a published plan can't be deleted, only one phase is ever "current") against known
 values and sequences, not just that a response came back.
 
+**Decision support** (ported in full from `clinic/decision/` <- `DecisionSupportData.cs`,
+`PlanAlgorithm.cs`, `PlanAlgorithmFindings.cs`, `PlanAlgorithmErgonomics.cs`, `Rules.cs`,
+`Classification.cs`, `SpecialTests.cs`, `AssessmentForms.cs`, `Reminders.cs`, `Definitions.cs`):
+episodes of care (one per patient per condition - low back pain or knee osteoarthritis right now -
+active/discharged, one active episode per condition), structured assessments (initial/reassessment,
+red flag screens, special tests, STarT Back Tool, the NICE NG226 knee OA criteria) either stand-alone
+from the episode or embedded in a SOAP note's Objective tab (answers stored once, locked when the note
+is finalised), live classification and risk while filling in a form, red-flag alerts with a full audit
+trail (raised/handled/withdrawn, who did what and when, referred/discussed/override actions with a
+reason), the wellbeing re-check reminder, per-episode outcome-measure tracking, and the treatment-plan
+algorithm (special tests plus every speciality's problem list/history/observation/functional-limit
+findings, feeding modality/exercise/taping/dry-needling/self-release/self-stretch/occupational-therapy/
+ergonomics suggestions the therapist edits and adds to a plan). Tested with a 58-check API script
+against every state transition (duplicate/future/backdated rejections, frozen assessments, alert
+raise/handle/withdraw, discharge/reopen) and real headless-browser runs of both the stand-alone
+"Decision support" tab and the SOAP-note-embedded form, confirming zero uncaught JS errors end to end.
+
 **No demographic data is collected at all** - registering a "patient" asks only for the reason for the
 visit; a code (`P-0001`, ...) is generated and is the only identifier kept online, used to find the
 same patient again on a later visit. A finalised note's printed/exported view leaves a blank
@@ -45,15 +67,10 @@ need for the name-encryption layer entirely (see below, `clinic/fields.py` no lo
 
 ## What's deferred to a later phase
 
-The decision-support rules engine (episodes, structured assessments - the largest remaining piece,
-~2,600 lines of C# across `DecisionSupportData.cs`/`PlanAlgorithm.cs`/etc. - this is also where the
-exercise library proxy, special tests per body region, and the "Algorithm" tab's accept/modify
-suggestions live), PDF export/printing, licensing, and per-clinic logins (everyone currently shares one
-instance - a deliberate choice for this pilot, not an oversight). Visiting those tabs in the UI shows a
-plain error instead of crashing, since the frontend
-code already guards for missing features. `visit_reasons.py` has the same reason codes and labels as
-the desktop app, but `suggestions` (plan goals/measures) and `tests` (special tests) are empty
-placeholders until `PlanSuggestions.cs` and `SpecialTests.cs` are ported too.
+PDF export/printing (today's browser print-to-PDF partially covers this; a true editable .docx export
+is not built), the exercise library proxy (`exerciseLibrary`/`exerciseImage`, fetching from sajhya.com),
+licensing, and per-clinic logins (everyone currently shares one instance - a deliberate choice for this
+pilot, not an oversight).
 
 ## Data protection choices (why, not just what)
 

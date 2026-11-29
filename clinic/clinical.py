@@ -122,6 +122,27 @@ def _require_patient(patient_id):
         raise ClinicalError("Choose a patient first.")
 
 
+require_patient = _require_patient  # public alias, used by the decision-support module
+
+
+def note_info(id):
+    """Whose note it is, whether it's still a draft or finalised, and its date - what the decision
+    support needs to know about a note without loading the whole thing. None when there is no such note."""
+    data = store.get(id, NOTE_KIND)
+    if data is None:
+        return None
+    return {"patientId": data.get("patientId", ""), "status": "final" if data.get("status") == "final" else "draft", "noteDate": data.get("noteDate", "")}
+
+
+def notes_of(patient_id):
+    """The patient's notes in brief (id, date, draft or final), for the decision support to see which
+    visits have a structured assessment."""
+    rows = []
+    for d in store.list_kind(NOTE_KIND, patient_id):
+        rows.append({"id": d.id, "noteDate": d.data.get("noteDate", ""), "status": "final" if d.data.get("status") == "final" else "draft"})
+    return rows
+
+
 # ------------------------------------------------------------------ SOAP notes
 
 def list_notes(patient_id):

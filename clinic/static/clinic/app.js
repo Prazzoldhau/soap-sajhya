@@ -815,7 +815,7 @@
     // the structured assessment of decision support sits inside the note, in the Objective tab; its answers are stored once, in the episode
     const testsHost = h("div");   // the special tests of the structured assessment are placed here by the assessment block
     let drawPlanHints = () => {};
-    const structured = null && window.SVDecision ? window.SVDecision.noteBlock({
+    const structured = window.SVDecision ? window.SVDecision.noteBlock({
       p, testsHost, getNote: () => note, getConditions: () => (reasonsPick ? reasonConditions(reasonsPick.get()) : []), reasonsChosen: () => (reasonsPick ? reasonsPick.get().length : 0), changed: () => syncReasons(), testsListed: () => chosenWithTests().length > 0, ensureSaved: () => persist(), getDate: () => date.value, getAuthor: () => author.value.trim(),
       getPain: () => (painTouched("painNow") ? inputs.painNow.value.trim() : ""), legacyFlags: () => Object.keys(flagBoxes).filter((k) => flagBoxes[k].checked), legacyFlagLabel: (k) => (P.RED_FLAGS.find((x) => x[0] === k) || [k, k])[1],
     }) : null;

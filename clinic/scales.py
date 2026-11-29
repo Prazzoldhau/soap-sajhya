@@ -89,7 +89,8 @@ def score(scale, answers):
     given = []
     missing = []
     for item in scale.get("items", []):
-        text = str(answers.get(item["code"], "") or "").strip()
+        raw = answers.get(item["code"])
+        text = "" if raw is None else str(raw).strip()
         if not text:
             if item.get("required", True):
                 missing.append(item)

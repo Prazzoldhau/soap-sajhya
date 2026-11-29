@@ -7,6 +7,8 @@ from django.views.decorators.http import require_POST
 
 from . import clinical
 from .clinical import ClinicalError
+from .decision import data as decision
+from .decision.data import DecisionError
 from .visit_reasons import describe as describe_visit_reasons
 
 
@@ -59,6 +61,7 @@ def _run(cmd, args):
         return clinical.add_addendum(_s(args, "id"), _s(args, "text"), _s(args, "author"))
     if cmd == "deleteNote":
         clinical.delete_draft(_s(args, "id"))
+        decision.unlink_note(_s(args, "id"))
         return {"deleted": True}
     if cmd == "scales":
         return clinical.list_scales()
@@ -84,6 +87,33 @@ def _run(cmd, args):
     if cmd == "deletePlan":
         clinical.delete_plan(_s(args, "id"))
         return {"deleted": True}
+
+    if cmd == "dsCatalogue":
+        return decision.describe()
+    if cmd == "dsEpisodes":
+        return decision.list_episodes(_s(args, "patientId"))
+    if cmd == "dsStartEpisode":
+        return decision.start_episode(_s(args, "patientId"), _s(args, "condition"), _s(args, "startDate"))
+    if cmd == "dsEpisode":
+        return decision.get_episode(_s(args, "id"))
+    if cmd == "dsSetStatus":
+        return decision.set_episode_status(_s(args, "id"), _s(args, "status"), _s(args, "date"))
+    if cmd == "dsSaveAssessment":
+        return decision.save_assessment(_s(args, "episodeId"), args.get("assessment") or {}, args.get("id") or None)
+    if cmd == "dsAssessment":
+        return decision.get_assessment(_s(args, "id"))
+    if cmd == "dsNoteStructured":
+        return decision.get_note_structured(_s(args, "noteId"))
+    if cmd == "dsSaveForNote":
+        return decision.save_for_note(_s(args, "noteId"), _s(args, "condition"), args.get("assessment") or {})
+    if cmd == "dsPreview":
+        return decision.preview(_s(args, "condition"), args.get("fields") or {})
+    if cmd == "dsRecordAction":
+        return decision.record_action(_s(args, "episodeId"), _s(args, "assessmentId"), _s(args, "ruleId"), args.get("action") or {})
+    if cmd == "dsAudit":
+        return decision.list_audit(_s(args, "episodeId"))
+    if cmd == "planAlgorithm":
+        return decision.plan_algorithm_for(_s(args, "patientId"))
     raise ClinicalError("Unknown command.")
 
 
@@ -99,7 +129,7 @@ def bridge(request):
     try:
         data = _run(cmd, args)
         return JsonResponse({"id": rid, "ok": True, "data": data})
-    except ClinicalError as e:
+    except (ClinicalError, DecisionError) as e:
         return JsonResponse({"id": rid, "ok": False, "error": str(e)})
     except Exception as e:  # noqa: BLE001 - mirrors the desktop app's catch-all, shown to the user as a plain message
         return JsonResponse({"id": rid, "ok": False, "error": f"Something went wrong: {e}"})
