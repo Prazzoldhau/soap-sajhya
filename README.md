@@ -22,10 +22,16 @@ accounts yet) at `soap.sajhya.com`.
 
 ## What works right now
 
-Patient registration (with validation matching the desktop app), SOAP notes (draft, save, reopen,
-finalise, addendum, delete-draft-only), the dashboard, letterhead, and all speciality content
-(Orthopaedic through Women's health) exactly as in the desktop app. Verified end-to-end through the
-real browser UI, not just the API.
+Patient registration, SOAP notes (draft, save, reopen, finalise, addendum, delete-draft-only), the
+dashboard, letterhead, and all speciality content (Orthopaedic through Women's health) exactly as in
+the desktop app. Verified end-to-end through the real browser UI, not just the API.
+
+**No demographic data is collected at all** - registering a "patient" asks only for the reason for the
+visit; a code (`P-0001`, ...) is generated and is the only identifier kept online, used to find the
+same patient again on a later visit. A finalised note's printed/exported view leaves a blank
+"Name: ___" line, for the physio to fill in by hand (or in an exported Word document) once it's
+actually in the patient's hands - their name never needs to touch the server at all. This removed the
+need for the name-encryption layer entirely (see below, `clinic/fields.py` no longer exists).
 
 ## What's deferred to a later phase
 
@@ -38,12 +44,15 @@ placeholders until `PlanSuggestions.cs` and `SpecialTests.cs` are ported too.
 
 ## Data protection choices (why, not just what)
 
-- MySQL + the server's disk are the "encryption at rest" layer; column-level app encryption is reserved
-  for the one field that matters most if a leak ever happens: a patient's **name** (`clinic/fields.py`,
-  Fernet, key in `FIELD_KEY`). Everything else (clinical content, dates, visit reasons) is plain JSON,
-  which keeps debugging and (at this patient volume) name search workable without over-engineering it.
-- This is a deliberate middle ground for a pilot, not a permanent design - see the project discussion
-  for the fuller reasoning (pseudonymization vs. true end-to-end encryption) if this scales past a demo.
+- The earlier design encrypted just the patient's name at the field level (Fernet) before it reached
+  MySQL. That's gone now: no name (or any other demographic data) is collected in the first place, so
+  there's nothing identifying to encrypt or to leak - a database breach exposes clinical content tied
+  only to a meaningless code. MySQL + the server's disk remain the "encryption at rest" layer for the
+  clinical content itself.
+- This is a deliberate choice for a pilot being demoed around Nepal, not a permanent limitation: once a
+  clinic actually needs to look a patient up by name across visits (rather than relying on a physical
+  card/logbook with the code on it), that'll need a considered design, not just turning name collection
+  back on.
 
 ## Environment variables
 
@@ -55,7 +64,6 @@ placeholders until `PlanSuggestions.cs` and `SpecialTests.cs` are ported too.
 | `CSRF_TRUSTED_ORIGINS` | Comma-separated, with `https://` | `https://soap.sajhya.com` |
 | `SECURE_SSL` | HTTPS-only cookies/redirect | `True` once the domain's SSL is confirmed working |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | MySQL connection | `sajhyavault` / `sajhyauser` / ... / `localhost` / `3306` |
-| `FIELD_KEY` | Encrypts the patient name field | generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` - **do this once and keep it**; losing it makes existing patient names unreadable |
 
 ## Running locally
 
@@ -64,7 +72,6 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 set DB_PASSWORD=...
-set FIELD_KEY=...
 python manage.py migrate
 python manage.py runserver
 ```
@@ -90,9 +97,7 @@ Python 3.10+.
 4. **Setup Python App → Create Application**: Application root `soap-sajhya`, Application URL
    `soap.sajhya.com`, Startup file `passenger_wsgi.py`, Entry point `application`.
 5. **Add the environment variables** from the table above (use the real MySQL name/user from step 1,
-   `ALLOWED_HOSTS=soap.sajhya.com`, `CSRF_TRUSTED_ORIGINS=https://soap.sajhya.com`, `DEBUG=False`, and
-   the same `FIELD_KEY` used elsewhere if patient records need to carry over - otherwise generate a
-   fresh one for this instance).
+   `ALLOWED_HOSTS=soap.sajhya.com`, `CSRF_TRUSTED_ORIGINS=https://soap.sajhya.com`, `DEBUG=False`).
 6. **Install and migrate**, in that app's own "enter the virtualenv" terminal command:
    ```
    pip install -r requirements.txt

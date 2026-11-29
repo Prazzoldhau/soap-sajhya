@@ -5,7 +5,6 @@ addendum can be added)."""
 import datetime as dt
 
 from . import store
-from .fields import encrypt_name, decrypt_name
 from .visit_reasons import normalise as normalise_reasons
 
 PATIENT_KIND = "patient"
@@ -43,7 +42,7 @@ def _next_patient_code():
 
 def _public_patient(data, id):
     p = dict(data)
-    p["name"] = decrypt_name(p.get("name", ""))
+    p.pop("name", None)  # no demographic data is collected at all; the code is the only identifier
     p["id"] = id
     return p
 
@@ -59,9 +58,7 @@ def dashboard():
 
     def who(pid):
         p = patients.get(pid)
-        if not p:
-            return {"patientId": pid, "patientName": "", "patientCode": ""}
-        return {"patientId": pid, "patientName": decrypt_name(p.get("name", "")), "patientCode": p.get("code", "")}
+        return {"patientId": pid, "patientCode": p.get("code", "") if p else ""}
 
     notes = store.list_kind(NOTE_KIND)
     drafts = sorted([n for n in notes if n.data.get("status") != "final"], key=lambda n: n.updated_at)
@@ -93,7 +90,7 @@ def dashboard():
 
 def list_patients():
     rows = [_public_patient(d.data, d.id) for d in store.list_kind(PATIENT_KIND)]
-    return sorted(rows, key=lambda p: p["name"].lower())
+    return sorted(rows, key=lambda p: p["code"])
 
 
 def get_patient(id):
@@ -101,53 +98,20 @@ def get_patient(id):
 
 
 def save_patient(patient, id=None):
-    patient = dict(patient)
-    name = _text(patient, "name")
-    if not name:
-        raise ClinicalError("Enter the patient's name.")
-    patient["visitReasons"] = normalise_reasons(patient.get("visitReasons"))
-    if not patient["visitReasons"] and not _text(patient, "reasonForVisit"):
+    # no demographic data is collected at all (no name, DOB, age, sex, phone, address) - the generated
+    # code is the only identifier kept online; a physio who needs the patient's name on a document fills
+    # it in themselves afterward (see the exported Word/PDF, which leaves that field blank on purpose)
+    patient = {"visitReasons": normalise_reasons(patient.get("visitReasons")), "reasonForVisit": _text(patient, "reasonForVisit")}
+    if not patient["visitReasons"] and not patient["reasonForVisit"]:
         raise ClinicalError("Choose the reason for the visit.")
-
-    dob = _text(patient, "dateOfBirth")
-    if dob:
-        try:
-            born = dt.date.fromisoformat(dob)
-        except ValueError:
-            born = None
-        if born is None or born > dt.date.today():
-            raise ClinicalError("The date of birth is not valid.")
-        patient["dobEstimated"] = False
-    else:
-        age_text = str(patient.get("age", "")).strip()
-        try:
-            years = int(age_text)
-        except ValueError:
-            years = -1
-        if years < 0 or years > 120:
-            raise ClinicalError("Enter the date of birth, or the age in years if the date is not known.")
-        patient["dateOfBirth"] = today_minus_years(years)
-        patient["dobEstimated"] = True
-    patient.pop("age", None)
-    patient["reasonForVisit"] = _text(patient, "reasonForVisit")
 
     if id is None:
         patient["code"] = _next_patient_code()
     else:
         existing = _load(id, PATIENT_KIND)
         patient["code"] = existing.get("code") or _next_patient_code()
-    patient.pop("id", None)
-    patient["name"] = encrypt_name(name)
     id = store.put(PATIENT_KIND, None, patient, id)
     return _public_patient(patient, id)
-
-
-def today_minus_years(years):
-    today = dt.date.today()
-    try:
-        return today.replace(year=today.year - years).isoformat()
-    except ValueError:
-        return today.replace(month=2, day=28, year=today.year - years).isoformat()  # 29 Feb edge case
 
 
 def _require_patient(patient_id):

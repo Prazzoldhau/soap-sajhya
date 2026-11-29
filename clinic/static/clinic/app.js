@@ -41,8 +41,6 @@
   const today = () => new Date().toISOString().slice(0, 10);
   const field = (label, input, hint) => h("label", { class: "f" }, label, input, hint ? h("span", { class: "hint" }, hint) : null);
   function age(dob) { if (!dob) return ""; const d = new Date(dob), n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n < new Date(n.getFullYear(), d.getMonth(), d.getDate())) a--; return a >= 0 && a < 130 ? a + " y" : ""; }
-  const norm = (n) => String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
-  const sameName = (p, list) => list.filter((x) => x.id !== (p && p.id) && norm(x.name) === norm(p && p.name));
   const ageOf = (p) => { const a = age(p && p.dateOfBirth); return a ? (p.dobEstimated ? "~" : "") + a : ""; };   // "~" when only the age was known
   const who = (p) => [p.code, p.sex, ageOf(p), p.phone, p.address].filter(Boolean).join(" · ");
   // every word typed must be found in the patient's details: name, ID, phone (spaces and dashes ignored), address, sex, age, date of birth, any other saved text
@@ -280,7 +278,7 @@
     try { await refreshLicense(); } catch { /* the notice is a courtesy */ }
     state.patients = await call("patients"); state.letterhead = await call("letterhead"); state.reasons = await call("visitReasons");
     const list = h("div", { class: "plist" }), main = h("div", { class: "main" });
-    const search = h("input", { placeholder: "Search name, ID, phone, address, age...", value: state.search });
+    const search = h("input", { placeholder: "Search by patient ID...", value: state.search });
     const add = h("button", { class: "primary" }, "New patient");
     const lockB = h("button", {}, "Lock"), backB = h("button", {}, "Backup");
     const setB = h("button", {}, "Settings"); setB.addEventListener("click", () => settingsScreen());
@@ -294,8 +292,8 @@
       clear(list); const terms = state.search.toLowerCase().split(/\s+/).filter(Boolean);
       const rows = state.patients.filter((p) => matches(p, terms));
       if (!rows.length) list.append(h("div", { class: "muted", style: "padding:14px" }, state.patients.length ? "No match." : "No patients yet."));
-      rows.forEach((p) => { const dup = sameName(p, state.patients).length > 0;
-        const it = h("div", { class: "pitem" + (state.patient && state.patient.id === p.id ? " on" : "") }, h("div", { class: "n" }, h("span", { class: "badge" }, p.code), " ", p.name, dup ? h("span", { class: "badge warn", style: "margin-left:6px" }, "same name") : null), h("div", { class: "c" }, [p.sex, ageOf(p), p.phone, p.address].filter(Boolean).join(" · "))); it.addEventListener("click", () => openPatient(p.id)); list.append(it); });
+      rows.forEach((p) => {
+        const it = h("div", { class: "pitem" + (state.patient && state.patient.id === p.id ? " on" : "") }, h("div", { class: "n" }, h("span", { class: "badge" }, p.code)), reasonText(p) ? h("div", { class: "c" }, reasonText(p)) : null); it.addEventListener("click", () => openPatient(p.id)); list.append(it); });
     };
     search.addEventListener("input", () => { state.search = search.value; paint(); });
     show(h("div", { class: "app" },
@@ -312,7 +310,7 @@
     const main = state.main; clear(main);
     const p = state.patient;
     const edit = h("button", {}, "Edit details"); edit.addEventListener("click", () => patientForm(p));
-    main.append(h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, h("span", { class: "badge" }, p.code), " ", p.name), h("div", { class: "muted" }, who(p)), reasonText(p) ? h("div", { class: "reason" }, h("b", {}, "Reason for visit: "), reasonText(p)) : null), edit));
+    main.append(h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, h("span", { class: "badge" }, p.code)), reasonText(p) ? h("div", { class: "reason" }, h("b", {}, "Reason for visit: "), reasonText(p)) : null), edit));
     const tabs = h("div", { class: "tabs" }), body = h("div", {});
     [["notes", "SOAP notes"], ["plans", "Treatment plans"], ["assess", "Outcome measures"], ["decision", "Decision support"]].forEach(([k, label]) => {
       const b = h("button", { class: state.tab === k ? "on" : "" }, label);
@@ -380,35 +378,24 @@
   }
   const reasonConditions = (codes) => [...new Set(codes.map((c) => (reasonList().find((r) => r.code === c) || {}).condition).filter(Boolean))];
 
+  // no demographic data is asked for here at all (no name, DOB, age, sex, phone, address) - only a
+  // generated code identifies the patient online; the physio adds the patient's real name themselves,
+  // by hand, on the exported document for this visit (see exportDoc)
   function patientForm(p) {
     const main = state.main; clear(main);
-    const err = errBox(), name = h("input", { value: p ? p.name : "" }), phone = h("input", { value: p ? p.phone || "" : "" });
-    const dob = h("input", { type: "date", value: p && !p.dobEstimated ? p.dateOfBirth || "" : "", max: today() });
-    const ageIn = h("input", { type: "number", min: 0, max: 120, placeholder: "Years", value: p ? (age(p.dateOfBirth) || "").toString().replace(" y", "") : "" });
-    const syncAge = () => { if (dob.value) { ageIn.value = String(parseInt(age(dob.value), 10) || 0); ageIn.readOnly = true; } else ageIn.readOnly = false; };
-    dob.addEventListener("input", syncAge); syncAge();
+    const err = errBox();
     const reason = h("textarea", { rows: 2, placeholder: "e.g. for 3 weeks, after lifting (optional)" }, p ? p.reasonForVisit || "" : "");
     const picker = reasonPicker(p && p.visitReasons);
-    const sex = h("select", {}, ["", "F", "M", "O"].map((s) => h("option", { value: s, selected: p && p.sex === s }, s === "" ? "—" : { F: "Female", M: "Male", O: "Other" }[s])));
-    const addr = h("input", { value: p ? p.address || "" : "" });
     const save = h("button", { class: "primary" }, "Save"), cancel = h("button", {}, "Cancel");
     cancel.addEventListener("click", () => (p ? openPatient(p.id) : mainScreen()));
     save.addEventListener("click", async () => {
       try {
-        const probe = { id: p && p.id, name: name.value };
-        const twins = sameName(probe, state.patients);
-        if (twins.length) {
-          if (!phone.value.trim() && !dob.value) return setErr(err, "Another patient already has this name. Enter a phone number or date of birth so the two can be told apart.");
-          const lines = twins.map((t) => "  " + t.code + " · " + (who(t).replace(t.code + " · ", "") || "no other details")).join("\n");
-          if (!confirm("A patient with this name already exists:\n" + lines + "\n\nSave this as a different person?")) return;
-        }
-        const r = await call("savePatient", { id: p ? p.id : null, patient: { ...(p || {}), name: name.value, phone: phone.value, dateOfBirth: dob.value, age: dob.value ? "" : ageIn.value, sex: sex.value, address: addr.value, visitReasons: picker.get(), reasonForVisit: reason.value } });
+        const r = await call("savePatient", { id: p ? p.id : null, patient: { ...(p || {}), visitReasons: picker.get(), reasonForVisit: reason.value } });
         state.patients = await call("patients"); state.paintList(); openPatient(r.id);
       } catch (e) { setErr(err, e.message); }
     });
-    main.append(h("h1", {}, p ? "Edit patient" : "New patient"), h("div", { class: "panel" }, h("div", { class: "grid two" },
-      field("Name", name), field("Phone", phone), field("Date of birth", dob), field("Age (years)", ageIn, "Filled from the date of birth. Type it only if the date is not known."), field("Sex", sex), h("div", {}, field("Address", addr)), h("div", { class: "span" }, field("Reason for visit", picker.el), field("Details", reason))), err, h("div", { class: "row" }, save, cancel)));
-    name.focus();
+    main.append(h("h1", {}, p ? "Edit visit" : "New patient"), p ? null : h("p", { class: "muted" }, "No name or other patient details are collected here - just the reason for the visit. A code is generated to refer back to this patient on a later visit."),
+      h("div", { class: "panel" }, h("div", { class: "grid" }, field("Reason for visit", picker.el), field("Details", reason)), err, h("div", { class: "row" }, save, cancel)));
   }
 
   // ------------------------------------------------------------------ settings: the letterhead printed on notes and plans
@@ -1027,7 +1014,7 @@
       try { const r = await persist(); await call("finaliseNote", { id: r.id }); noteView(p, r.id); } catch (e) { setErr(err, e.message); } });
     del.addEventListener("click", async () => { if (!note || !confirm(structured && structured.linked() ? "Delete this draft? Its structured assessment, and any alerts it raised, stay in the episode." : "Delete this draft?")) return; try { await call("deleteNote", { id: note.id }); openPatient(p.id, "notes"); } catch (e) { setErr(err, e.message); } });
     back.addEventListener("click", () => openPatient(p.id, "notes"));
-    main.append(h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, "SOAP note · " + p.name), h("div", { class: "muted" }, who(p))), back),
+    main.append(h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, "SOAP note · " + p.code)), back),
       doc, soapTabs, ...tabPanels, err, h("div", { class: "row" }, save, fin, note ? del : null));
   }
 
@@ -1156,7 +1143,7 @@
     const adds = (n.addenda || []).map((a) => h("div", { class: "addendum" }, h("div", { class: "small muted" }, "Addendum · " + a.createdAt.slice(0, 16).replace("T", " ") + (a.author ? " · " + a.author : "")), h("div", { class: "val" }, a.text)));
     const addText = h("textarea", { placeholder: "Write an addendum (a dated correction or addition)" }), addBy = h("input", { placeholder: "Your name" }), err = errBox();
     const addB = h("button", {}, "Add addendum"); addB.addEventListener("click", async () => { try { await call("addendum", { id, text: addText.value, author: addBy.value }); noteView(p, id); } catch (e) { setErr(err, e.message); } });
-    main.append(letterheadEl(false), h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, p.name), h("div", { class: "muted" }, "Patient ID: " + (p.code || "")), h("div", { class: "muted" }, `Therapist: ${n.authorName || (state.letterhead && state.letterhead.therapistName) || "-"} · Date: ${n.noteDate}`), h("span", { class: "badge final noprint" }, "Finalised " + (n.finalizedAt || "").slice(0, 10))), layoutToggle, share, back),
+    main.append(letterheadEl(false), h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, "Patient " + (p.code || "")), h("div", { class: "muted" }, "Name: _______________________________"), h("div", { class: "muted" }, `Therapist: ${n.authorName || (state.letterhead && state.letterhead.therapistName) || "-"} · Date: ${n.noteDate}`), h("span", { class: "badge final noprint" }, "Finalised " + (n.finalizedAt || "").slice(0, 10))), layoutToggle, share, back),
       ...secs, adds.length ? h("div", { class: "panel" }, h("h2", {}, "Addenda"), adds) : null,
       signatureEl(), h("div", { class: "panel noprint" }, h("h3", {}, "Add an addendum"), addText, h("div", { class: "row" }, addBy, addB), err));
     document.fonts.ready.then(() => { document.body.dataset.ready = "1"; });
