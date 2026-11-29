@@ -1,6 +1,9 @@
-"""The reasons for a visit, same list and codes as the desktop app's VisitReasons.cs. Special tests and
-plan suggestions per reason are part of the decision-support engine, not yet ported here - "tests" and
-"suggestions" are empty for now, so a reason can still be chosen and its condition recorded."""
+"""The reasons for a visit, same list and codes as the desktop app's VisitReasons.cs. Special tests are
+part of the decision-support engine, not yet ported here - "tests" is empty for now, so a reason can
+still be chosen and its condition recorded. Plan suggestions (measures/goals) are ported, see
+plan_suggestions.py."""
+
+from . import plan_suggestions
 
 ALL = [
     {"code": "lbp", "label": "Low back pain", "condition": "LBP"},
@@ -28,6 +31,6 @@ def normalise(codes):
 
 
 def describe():
-    # measures/goals (from PlanSuggestions.cs) and special tests are part of the decision-support/plan
-    # content not yet ported - the frontend expects these exact shapes even when empty, or it throws
-    return [{**r, "suggestions": {"measures": [], "goals": []}, "tests": []} for r in ALL]
+    # special tests are part of the decision-support engine, not yet ported - the frontend expects
+    # this exact shape even when empty, or it throws
+    return [{**r, "suggestions": plan_suggestions.describe(r["code"]), "tests": []} for r in ALL]

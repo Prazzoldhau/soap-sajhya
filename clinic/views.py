@@ -73,6 +73,17 @@ def _run(cmd, args):
     if cmd == "deleteAssessment":
         clinical.delete_assessment(_s(args, "id"))
         return {"deleted": True}
+    if cmd == "plans":
+        return clinical.list_plans(_s(args, "patientId"))
+    if cmd == "plan":
+        return clinical.get_plan(_s(args, "id"))
+    if cmd == "savePlan":
+        return clinical.save_plan(_s(args, "patientId"), args.get("plan") or {}, args.get("id"))
+    if cmd == "planAction":
+        return clinical.plan_action(_s(args, "id"), _s(args, "action"), args)
+    if cmd == "deletePlan":
+        clinical.delete_plan(_s(args, "id"))
+        return {"deleted": True}
     raise ClinicalError("Unknown command.")
 
 

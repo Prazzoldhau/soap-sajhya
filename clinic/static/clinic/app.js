@@ -1272,7 +1272,7 @@
       body.append(grid);
     });
     const precautions = String(plan.precautions || "").split(String.fromCharCode(10)).map((x) => x.replace(/^\s*[\u2022*-]\s*/, "").trim()).filter(Boolean);
-    const who = h("div", { class: "hand-who" }, h("span", {}, h("b", {}, "\u092c\u093f\u0930\u093e\u092e\u0940: "), p.name), h("span", {}, h("b", {}, "\u092e\u093f\u0924\u093f: "), today()));
+    const who = h("div", { class: "hand-who" }, h("span", {}, h("b", {}, "\u092c\u093f\u0930\u093e\u092e\u0940: "), "_______________________"), h("span", {}, h("b", {}, "\u092e\u093f\u0924\u093f: "), today()));
     const signOff = h("div", { class: "hand-sign" }, h("span", {}, "\u092b\u093f\u091c\u093f\u092f\u094b\u0925\u0947\u0930\u093e\u092a\u093f\u0938\u094d\u091f: "), h("span", { class: "hand-line" }, (state.letterhead && state.letterhead.therapistName) || ""));
     // two separate printable sheets, each its own tab: the exercises on their own, and the ergonomics / occupational therapy advice on their own
     const exerciseSheet = h("div", { class: "hand-sheet" },
@@ -1363,7 +1363,6 @@
       main.append(letterheadEl(false), h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, plan.title), h("span", { class: "badge " + PLAN_BADGE[plan.status] }, PLAN_STATUS[plan.status]), h("span", { class: "muted small" }, `  Started ${plan.startDate}`)),
         h("div", { class: "row noprint" }, canEdit ? edit : null, handoutB, share, plan.status === "draft" ? pub : null, back)));
       main.append(h("div", { class: "p-ctx" },
-        h("div", {}, h("div", { class: "k" }, "Patient"), h("div", { class: "v" }, p.name)), h("div", {}, h("div", { class: "k" }, "Age / Gender"), h("div", { class: "v" }, (ageOf(p) || "—") + " / " + sexName)),
         h("div", {}, h("div", { class: "k" }, "Case ID"), h("div", { class: "v" }, p.code)), h("div", {}, h("div", { class: "k" }, "Onset date"), h("div", { class: "v" }, plan.onsetDate || "—")),
         h("div", { class: "wide" }, h("div", { class: "k" }, "Primary diagnosis"), h("div", { class: "v" }, (plan.diagnosis || "—") + (plan.icd10Code ? ` (ICD-10 ${plan.icd10Code})` : "")))));
 
@@ -1467,7 +1466,7 @@
       const f = (label, el, cls) => h("div", { class: cls || "" }, h("div", { class: "k" }, label), el);
       const wrapField = (key, attrs) => { const el = bindInput(S, key, attrs); return el; };
       top.append(h("div", { class: "p-ctx" },
-        f("Patient", h("div", { class: "v" }, p.name)), f("Age / Gender", h("div", { class: "v" }, (ageOf(p) || "—") + " / " + sexName)), f("Case ID", h("div", { class: "v" }, p.code)),
+        f("Case ID", h("div", { class: "v" }, p.code)),
         f("Plan status", h("div", { class: "v" }, existing ? PLAN_STATUS[existing.status] : "New draft")),
         f("Plan title", wrapField("title", { placeholder: "e.g. Right shoulder rehabilitation" }), "wide"), f("Onset date", wrapField("onsetDate", { type: "date" })), f("Plan start date", wrapField("startDate", { type: "date" })),
         f("Primary diagnosis", wrapField("diagnosis"), "wide"), f("ICD-10", wrapField("icd10Code"))));
