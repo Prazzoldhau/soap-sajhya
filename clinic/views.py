@@ -60,6 +60,19 @@ def _run(cmd, args):
     if cmd == "deleteNote":
         clinical.delete_draft(_s(args, "id"))
         return {"deleted": True}
+    if cmd == "scales":
+        return clinical.list_scales()
+    if cmd == "scale":
+        return clinical.get_scale(_s(args, "code"))
+    if cmd == "preview":
+        return clinical.preview(_s(args, "scaleCode"), args.get("answers") or {})
+    if cmd == "saveAssessment":
+        return clinical.save_assessment(_s(args, "patientId"), _s(args, "scaleCode"), args.get("answers") or {}, _s(args, "date"), _s(args, "note"), args.get("episodeId") or None)
+    if cmd == "assessments":
+        return clinical.list_assessments(_s(args, "patientId"))
+    if cmd == "deleteAssessment":
+        clinical.delete_assessment(_s(args, "id"))
+        return {"deleted": True}
     raise ClinicalError("Unknown command.")
 
 

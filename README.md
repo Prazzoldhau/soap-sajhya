@@ -24,7 +24,11 @@ accounts yet) at `soap.sajhya.com`.
 
 Patient registration, SOAP notes (draft, save, reopen, finalise, addendum, delete-draft-only), the
 dashboard, letterhead, and all speciality content (Orthopaedic through Women's health) exactly as in
-the desktop app. Verified end-to-end through the real browser UI, not just the API.
+the desktop app. Outcome measure scales (all 41 from `clinic/data/scales.json`, ported from
+`ScaleLibrary.cs`/`ScaleScoring.cs`): the catalogue, scoring (sum/percent/single), bands, and visit-to-
+visit change tracking. Verified end-to-end through the real browser UI, not just the API - including
+checking the actual arithmetic (e.g. Barthel sums to 100, bands correctly) against known values, not
+just that a response came back.
 
 **No demographic data is collected at all** - registering a "patient" asks only for the reason for the
 visit; a code (`P-0001`, ...) is generated and is the only identifier kept online, used to find the
@@ -35,9 +39,11 @@ need for the name-encryption layer entirely (see below, `clinic/fields.py` no lo
 
 ## What's deferred to a later phase
 
-Treatment plans, outcome measure scales, the decision-support rules engine (episodes, structured
-assessments), PDF export/printing, licensing, and per-clinic logins (everyone currently shares one
-instance). Visiting those tabs in the UI shows a plain error instead of crashing, since the frontend
+Treatment plans, the decision-support rules engine (episodes, structured assessments - the largest
+remaining piece, ~2,600 lines of C# across `DecisionSupportData.cs`/`PlanAlgorithm.cs`/etc.), PDF
+export/printing, licensing, and per-clinic logins (everyone currently shares one instance - a
+deliberate choice for this pilot, not an oversight). Visiting those tabs in the UI shows a plain error
+instead of crashing, since the frontend
 code already guards for missing features. `visit_reasons.py` has the same reason codes and labels as
 the desktop app, but `suggestions` (plan goals/measures) and `tests` (special tests) are empty
 placeholders until `PlanSuggestions.cs` and `SpecialTests.cs` are ported too.

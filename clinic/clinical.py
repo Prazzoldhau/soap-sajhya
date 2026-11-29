@@ -4,11 +4,12 @@ addendum can be added)."""
 
 import datetime as dt
 
-from . import store
+from . import scales, store
 from .visit_reasons import normalise as normalise_reasons
 
 PATIENT_KIND = "patient"
 NOTE_KIND = "soap"
+ASSESSMENT_KIND = "assessment"
 SEQUENCE_ID = "patient-sequence"
 CONTENT_FIELDS = ["chiefComplaint", "history", "observation", "impression", "treatmentToday"]
 
@@ -73,7 +74,7 @@ def dashboard():
         return row
 
     plans = [d.data for d in store.list_kind("plan")]
-    assessments = [d.data for d in store.list_kind("assessment")]
+    assessments = [d.data for d in store.list_kind(ASSESSMENT_KIND)]
 
     return {
         "patients": len(patients),
@@ -218,3 +219,78 @@ def save_letterhead(input_):
     clean["logo"] = logo
     store.put("meta", None, clean, LETTERHEAD_ID)
     return get_letterhead()
+
+
+# ------------------------------------------------------------------ outcome measure assessments
+
+def list_scales():
+    return [{"code": s["code"], "name": s["name"], "abbreviation": s["abbreviation"], "category": s["category"], "description": s["description"]} for s in scales.all_scales()]
+
+
+def get_scale(code):
+    s = scales.find(code)
+    if s is None:
+        raise ClinicalError("That scale is not available.")
+    return scales.to_frontend(s)
+
+
+def preview(scale_code, answers):
+    scale = scales.find(scale_code)
+    if scale is None:
+        raise ClinicalError("That scale is not available.")
+    result, errors = scales.score(scale, answers)
+    return {
+        "ok": result is not None, "errors": errors,
+        "score": result["score"] if result else None, "maxScore": result["maxScore"] if result else None,
+        "band": result["band"] if result else None, "tone": result["tone"] if result else None,
+    }
+
+
+def save_assessment(patient_id, scale_code, answers, date, note, episode_id=None):
+    _require_patient(patient_id)
+    scale = scales.find(scale_code)
+    if scale is None:
+        raise ClinicalError("That scale is not available.")
+    result, errors = scales.score(scale, answers)
+    if result is None:
+        raise ClinicalError(errors[0] if errors else "The assessment could not be scored.")
+    record = {
+        "patientId": patient_id, "scaleCode": scale_code, "scaleName": scale["name"], "abbreviation": scale["abbreviation"], "unit": scale.get("unit", ""),
+        "date": date or dt.date.today().isoformat(), "note": (note or "").strip(),
+        "score": result["score"], "maxScore": result["maxScore"], "band": result["band"], "tone": result["tone"],
+        "savedAt": _now(), "answers": result["answers"],
+    }
+    if episode_id:
+        record["episodeId"] = episode_id
+    id = store.put(ASSESSMENT_KIND, patient_id, record)
+    record["id"] = id
+    return record
+
+
+def list_assessments(patient_id):
+    rows = []
+    for d in store.list_kind(ASSESSMENT_KIND, patient_id):
+        a = dict(d.data)
+        a["id"] = d.id
+        rows.append(a)
+    rows.sort(key=lambda a: (a.get("date", ""), a.get("savedAt", "")))
+
+    by_scale = {}
+    for a in rows:
+        by_scale.setdefault(a.get("scaleCode"), []).append(a)
+    for code, group in by_scale.items():
+        scale = scales.find(code)
+        previous = None
+        for a in group:
+            if previous is not None and scale is not None:
+                c = scales.change(scale, a["score"], previous["score"])
+                a["change"], a["changeTone"] = c["text"], c["tone"]
+            previous = a
+
+    rows.reverse()
+    return rows
+
+
+def delete_assessment(id):
+    _load(id, ASSESSMENT_KIND)
+    store.delete(id)
