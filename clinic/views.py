@@ -1,5 +1,6 @@
 import json
 
+from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -12,6 +13,7 @@ from .decision.data import DecisionError
 from .visit_reasons import describe as describe_visit_reasons
 
 
+@login_required
 @ensure_csrf_cookie
 def index(request):
     return render(request, "clinic/index.html")
@@ -124,6 +126,9 @@ def bridge(request):
     except json.JSONDecodeError:
         return JsonResponse({"id": None, "ok": False, "error": "Bad request."})
     rid = body.get("id")
+    if not request.user.is_authenticated:
+        # a JSON error, not a redirect to the login page - so the SPA shows it rather than failing to parse HTML
+        return JsonResponse({"id": rid, "ok": False, "error": "Your session has ended. Reload the page and sign in again.", "signedOut": True}, status=401)
     cmd = body.get("cmd", "")
     args = body.get("args") or {}
     try:

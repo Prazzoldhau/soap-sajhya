@@ -147,3 +147,10 @@ STORAGES = {
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# Access to this demo is gated by a login (one account per clinic, managed at /admin/) - everyone who
+# logs in still shares the same patient data; this only controls who can get in at all.
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = '/'
+LOGOUT_REDIRECT_URL = 'login'

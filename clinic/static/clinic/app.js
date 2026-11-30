@@ -15,7 +15,7 @@
     const id = String(++seq);
     const res = await fetch("/api/bridge", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken }, body: JSON.stringify({ id, cmd, args: args || {} }) });
     const m = await res.json();
-    if (!m.ok) throw new Error(m.error || "Something went wrong.");
+    if (!m.ok) { if (m.signedOut) { alert(m.error); location.reload(); } throw new Error(m.error || "Something went wrong."); }
     return m.data;
   }
 
@@ -277,6 +277,10 @@
     const search = h("input", { placeholder: "Search by patient ID...", value: state.search });
     const add = h("button", { class: "primary" }, "New patient");
     const setB = h("button", {}, "Settings"); setB.addEventListener("click", () => settingsScreen());
+    const logoutB = h("button", {}, "Log out"); logoutB.addEventListener("click", async () => {
+      try { await fetch("/logout/", { method: "POST", headers: { "X-CSRFToken": csrfToken } }); } catch { /* signing out locally still makes sense even if this failed */ }
+      location.href = "/login/";
+    });
     const brand = h("span", { class: "brand", title: "Dashboard" }, "Sajhya SOAP"); brand.addEventListener("click", () => dashboard());
     add.addEventListener("click", () => patientForm(null));
     const paint = () => {
@@ -288,7 +292,7 @@
     };
     search.addEventListener("input", () => { state.search = search.value; paint(); });
     show(h("div", { class: "app" },
-      h("div", { class: "top" }, brand, h("span", { class: "grow" }), setB),
+      h("div", { class: "top" }, brand, h("span", { class: "grow" }), setB, logoutB),
       h("div", { class: "body" }, h("div", { class: "side" }, h("div", { class: "tools" }, search, add), list), main)));
     state.main = main; state.paintList = paint; state.searchBox = search; paint(); paintNav();
     if (state.patient) { const r = replaying; replaying = true; openPatient(state.patient.id); replaying = r; } else { const r = replaying; replaying = true; dashboard(); replaying = r; }
