@@ -6,7 +6,7 @@ from django.shortcuts import render
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
-from . import clinical
+from . import clinical, store
 from .clinical import ClinicalError
 from .decision import data as decision
 from .decision.data import DecisionError
@@ -129,6 +129,7 @@ def bridge(request):
     if not request.user.is_authenticated:
         # a JSON error, not a redirect to the login page - so the SPA shows it rather than failing to parse HTML
         return JsonResponse({"id": rid, "ok": False, "error": "Your session has ended. Reload the page and sign in again.", "signedOut": True}, status=401)
+    store.set_current_owner(request.user.id)
     cmd = body.get("cmd", "")
     args = body.get("args") or {}
     try:

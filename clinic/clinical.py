@@ -36,10 +36,19 @@ def _load(id, kind):
     return data
 
 
+def _owned_id(base):
+    # "letterhead" and "patient-sequence" are fixed ids, one per clinic: every clinic's own copy needs
+    # its own row, so the owner (set once per request by the bridge view) has to be part of the id -
+    # two clinics' rows can't both be the literal id "letterhead", since id is the database's own
+    # primary key, shared by the whole table regardless of owner.
+    return f"{base}:{store.current_owner()}"
+
+
 def _next_patient_code():
-    seq = store.get(SEQUENCE_ID) or {"n": 0}
+    seq_id = _owned_id(SEQUENCE_ID)
+    seq = store.get(seq_id) or {"n": 0}
     n = seq.get("n", 0) + 1
-    store.put("meta", None, {"n": n}, SEQUENCE_ID)
+    store.put("meta", None, {"n": n}, seq_id)
     return f"P-{n:04d}"
 
 
@@ -226,7 +235,7 @@ LETTERHEAD_FIELDS = ["clinicName", "tagline", "address", "phone", "email", "regi
 
 
 def get_letterhead():
-    saved = store.get(LETTERHEAD_ID) or {}
+    saved = store.get(_owned_id(LETTERHEAD_ID)) or {}
     result = {key: _text(saved, key) for key in LETTERHEAD_FIELDS}
     result["logo"] = _text(saved, "logo")
     return result
@@ -240,7 +249,7 @@ def save_letterhead(input_):
     if len(logo) > 400_000:
         raise ClinicalError("The logo is too large. Use a small picture (under 300 KB).")
     clean["logo"] = logo
-    store.put("meta", None, clean, LETTERHEAD_ID)
+    store.put("meta", None, clean, _owned_id(LETTERHEAD_ID))
     return get_letterhead()
 
 
