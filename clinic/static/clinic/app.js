@@ -14,6 +14,7 @@
   // Print, Save as PDF and Email run in the browser: the print dialog doubles as "Save as PDF"; Email opens a draft message
   function browserPrint(args) {
     const old = document.title;
+    document.documentElement.style.setProperty("--top-space", topSpaceCm() + "cm");
     document.title = String(args.fileName || args.title || old).replace(/\.pdf$/i, "");   // the print dialog suggests this as the PDF file name
     const restore = () => { document.title = old; window.removeEventListener("afterprint", restore); };
     window.addEventListener("afterprint", restore);
@@ -81,6 +82,8 @@
 
   // "Name-code-rest.pdf": the patient's name (without characters Windows does not allow in file names) comes first
   const pdfName = (p, rest) => [String(p.name || "").replace(/[<>:"\/\\|?*\u0000-\u001f]/g, "").replace(/\s+/g, "_").replace(/^[._]+|[._]+$/g, "").slice(0, 60), p.code, rest].filter(Boolean).join("-") + ".pdf";
+  // blank space (cm) left at the top of printed and exported pages for a clinic's own letterhead paper; set in Settings
+  const topSpaceCm = () => { const v = parseFloat(state.letterhead && state.letterhead.topSpaceCm); return Number.isFinite(v) && v >= 0 ? Math.min(v, 12) : 3; };
   async function printDoc(fileName, title) { try { await call("printDoc", { fileName, title }); } catch (e) { alert(e.message); } }
 
   // ------------------------------------------------------------------ Share: Print, Save as PDF, Save as DOCX
@@ -110,7 +113,7 @@
     copy.querySelectorAll(".noprint, button, .tabs, input[type=checkbox], script, style, datalist").forEach((e) => e.remove());
     copy.querySelectorAll(".muted").forEach((e) => { if (/^Name:\s*_+/.test(e.textContent.trim())) e.remove(); });   // the blank "Name: ____" line is replaced by the typed details
     copy.querySelectorAll("input, textarea, select").forEach((e) => { const t = h("span", {}, e.tagName === "SELECT" ? (e.selectedOptions[0] ? e.selectedOptions[0].textContent : "") : e.value); e.replaceWith(t); });
-    const lines = demoLines(d, code);
+    const lines = demoLines(d, copy.textContent.includes(code) ? "" : code);   // the patient ID is added only when the page does not already show it
     const block = lines.length ? h("div", { class: "export-demo" }, h("h3", {}, "Patient details"), h("p", {}, lines.map(([k, v], i) => [i ? "   |   " : "", h("b", {}, k + ": "), v]).flat())) : null;
     const first = copy.querySelector(".letterhead");
     if (block) { if (first && first.parentNode === copy) first.after(block); else copy.prepend(block); }
@@ -121,7 +124,7 @@
   // ---- PDF: the page is drawn to a picture and cut into A4 sheets (this also keeps Nepali text exact)
   async function savePdf(wrap, base) {
     if (!window.html2canvas || !window.jspdf) throw new Error("The PDF tools did not load. Reload the page and try again.");
-    wrap.classList.add("export-live"); document.body.append(wrap);
+    wrap.classList.add("export-live"); wrap.style.paddingTop = Math.round(24 + topSpaceCm() * 37.8) + "px"; document.body.append(wrap);
     try {
       const cv = await window.html2canvas(wrap, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
       const doc = new window.jspdf.jsPDF({ unit: "pt", format: "a4" }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 28;
@@ -192,7 +195,7 @@
     return new Blob([...parts, ...central, end], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
   }
   function saveDocx(wrap, base) {
-    const body = walk(wrap);
+    const body = `<w:p><w:pPr><w:spacing w:before="${Math.round(topSpaceCm() * 567)}" w:after="0"/></w:pPr></w:p>` + walk(wrap);   // blank space at the top of page one, for a clinic letterhead
     const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr></w:body></w:document>`;
     const blob = zipStore([
       ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`],
@@ -208,7 +211,7 @@
     const make = (kind) => async () => {
       try {
         const d = await askDemographics(); if (!d) return;
-        const base = [safeName(d.name), p.code, val(rest)].filter(Boolean).join("-"), wrap = exportClone(d, p.code);
+        const base = [p.code, val(rest)].filter(Boolean).join("-"), wrap = exportClone(d, p.code);
         if (kind === "pdf") await savePdf(wrap, base); else saveDocx(wrap, base);
       } catch (e) { alert(e.message || "Could not create the file."); }
     };
@@ -565,7 +568,7 @@
     drawPreview();
     main.append(h("h1", {}, "Letterhead"), h("p", { class: "muted" }, "Printed at the top of every SOAP note and treatment plan, with a signature line at the end."),
       h("div", { class: "panel" }, h("div", { class: "grid two" }, text("clinicName", "Clinic name"), text("tagline", "Tagline (optional)"), text("address", "Address"), text("phone", "Phone"), text("email", "Email"),
-        text("registration", "Registration number", "e.g. NHPC no."), text("therapistName", "Therapist name"), text("qualification", "Qualification", "e.g. BPT, MPT")),
+        text("registration", "Registration number", "e.g. NHPC no."), text("therapistName", "Therapist name"), text("qualification", "Qualification", "e.g. BPT, MPT"), text("topSpaceCm", "Blank space at the top when printing (cm)", "Leave room for your own printed letterhead. Used when printing and saving PDF or DOCX. 0 to 12, for example 3.")),
         h("div", { class: "row", style: "margin-top:12px" }, field("Logo (PNG or JPEG)", file), clearLogo)),
       h("h3", {}, "Preview"), h("div", { class: "panel" }, preview), err, h("div", { class: "row" }, save), licensePanel(state.license));
   }

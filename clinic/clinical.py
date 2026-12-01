@@ -231,18 +231,27 @@ def delete_draft(id):
 # ------------------------------------------------------------------ letterhead (printed at the top of notes)
 
 LETTERHEAD_ID = "letterhead"
-LETTERHEAD_FIELDS = ["clinicName", "tagline", "address", "phone", "email", "registration", "therapistName", "qualification"]
+LETTERHEAD_FIELDS = ["clinicName", "tagline", "address", "phone", "email", "registration", "therapistName", "qualification", "topSpaceCm"]
 
 
 def get_letterhead():
     saved = store.get(_owned_id(LETTERHEAD_ID)) or {}
     result = {key: _text(saved, key) for key in LETTERHEAD_FIELDS}
     result["logo"] = _text(saved, "logo")
+    if "topSpaceCm" not in saved:
+        result["topSpaceCm"] = "3"   # blank space at the top of printed and exported pages, for a clinic's own letterhead paper
     return result
 
 
 def save_letterhead(input_):
     clean = {key: _text(input_, key)[:300] for key in LETTERHEAD_FIELDS}
+    try:
+        top = float(clean.get("topSpaceCm") or "3")
+    except ValueError:
+        raise ClinicalError("The space at the top must be a number of centimetres, for example 3.")
+    if not 0 <= top <= 12:
+        raise ClinicalError("The space at the top must be between 0 and 12 cm.")
+    clean["topSpaceCm"] = ("%g" % top)
     logo = _text(input_, "logo")
     if logo and not (logo.startswith("data:image/png;base64,") or logo.startswith("data:image/jpeg;base64,")):
         raise ClinicalError("The logo must be a PNG or JPEG picture.")

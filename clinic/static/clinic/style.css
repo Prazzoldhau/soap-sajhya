@@ -360,7 +360,7 @@ table.ds-tests tbody td { padding-top: 7px; padding-bottom: 7px; }
 .grid.one { grid-template-columns: 1fr; }
 
 /* the copy of a page that is turned into a PDF: drawn off screen, A4 width, on white */
-.export-live { position: absolute; left: -10000px; top: 0; width: 794px; padding: 24px; background: #fff; color: #1b2a22; }
+.export-live { position: absolute; left: -10000px; top: 0; width: 794px; padding: 120px 24px 24px; background: #fff; color: #1b2a22; }
 .export-demo { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
 .export-demo h3 { margin: 0 0 4px; font-size: 14px; }
 .export-demo p { margin: 0; font-size: 14px; }
@@ -421,3 +421,6 @@ table.ds-tests tbody td { padding-top: 7px; padding-bottom: 7px; }
   .menu-btn { flex: 1; text-align: left; }
 }
 @media (max-width: 860px) { .menu > button { width: 100%; } }
+
+/* printing: free space at the top of the first page for a clinic's own letterhead */
+@media print { .main::before { content: ""; display: block; height: var(--top-space, 3cm); } }
