@@ -22,15 +22,6 @@
   }
   async function call(cmd, args) {
     if (cmd === "printDoc") { browserPrint(args || {}); return {}; }
-    if (cmd === "printPdf") {
-      const a = args || {};
-      if (a.email) {
-        alert("Your browser's print window will open next: choose \"Save as PDF\" as the destination and save the file.\n\nThen your email program opens a new message: attach the saved PDF to it.");
-        browserPrint(a);
-        setTimeout(() => { location.href = "mailto:?subject=" + encodeURIComponent(a.subject || a.title || "") + "&body=" + encodeURIComponent("Please find the attached PDF."); }, 800);
-      } else { browserPrint(a); }
-      return {};
-    }
     const id = String(++seq);
     const res = await fetch("/api/bridge", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken }, body: JSON.stringify({ id, cmd, args: args || {} }) });
     const m = await res.json();
@@ -92,18 +83,140 @@
   const pdfName = (p, rest) => [String(p.name || "").replace(/[<>:"\/\\|?*\u0000-\u001f]/g, "").replace(/\s+/g, "_").replace(/^[._]+|[._]+$/g, "").slice(0, 60), p.code, rest].filter(Boolean).join("-") + ".pdf";
   async function printDoc(fileName, title) { try { await call("printDoc", { fileName, title }); } catch (e) { alert(e.message); } }
 
-  // one button that opens a short list: Print, Save as PDF, Email
-  function shareMenu(onPrint, onPdf, onEmail) {
+  // ------------------------------------------------------------------ Share: Print, Save as PDF, Save as DOCX
+  // The app holds no patient name or demographics. When a file is made, the clinician types them in a pop-up; they go into that file only and are never stored.
+  const val = (x) => (typeof x === "function" ? x() : x);
+  async function askDemographics() {
+    const name = h("input", { placeholder: "Full name", autocomplete: "off" }), age = h("input", { placeholder: "e.g. 42", autocomplete: "off" });
+    const sex = h("select", {}, [["", "-"], ["Female", "Female"], ["Male", "Male"], ["Other", "Other"]].map(([v, l]) => h("option", { value: v }, l)));
+    const contact = h("input", { placeholder: "Phone (optional)", autocomplete: "off" }), address = h("input", { placeholder: "Address (optional)", autocomplete: "off" });
+    const ok = await dialogBox("Patient details for this file", [
+      h("p", { class: "muted small" }, "For the patient's privacy, no name or personal details are stored in this system. Type them here and they are written into this file only. Leave anything blank to leave it out."),
+      h("div", { class: "grid" }, field("Name", name), field("Age", age), field("Sex", sex), field("Contact", contact), field("Address", address))],
+      "Create file");
+    if (!ok) return null;
+    return { name: name.value.trim(), age: age.value.trim(), sex: sex.value, contact: contact.value.trim(), address: address.value.trim() };
+  }
+  const safeName = (x) => String(x || "").replace(/[<>:"\/\\|?*\u0000-\u001f]/g, "").replace(/\s+/g, "_").replace(/^[._]+|[._]+$/g, "").slice(0, 60);
+  const demoLines = (d, code) => [["Patient", d.name], ["Patient ID", code], ["Age", d.age], ["Sex", d.sex], ["Contact", d.contact], ["Address", d.address]].filter(([, v]) => v);
+
+  // a clean copy of the screen that is showing (without buttons, tabs and anything hidden), with the typed details at the top
+  function exportClone(d, code) {
+    const src = state.main, wrap = h("div", { class: "export-root" });
+    const copy = src.cloneNode(true);
+    const orig = [src, ...src.querySelectorAll("*")], dup = [copy, ...copy.querySelectorAll("*")];
+    orig.forEach((o, i) => { if (dup[i] && getComputedStyle(o).display === "none") dup[i].setAttribute("data-drop", "1"); });   // whatever is hidden on screen (a tab that is not open) is left out
+    copy.querySelectorAll("[data-drop]").forEach((e) => e.remove());
+    copy.querySelectorAll(".noprint, button, .tabs, input[type=checkbox], script, style, datalist").forEach((e) => e.remove());
+    copy.querySelectorAll(".muted").forEach((e) => { if (/^Name:\s*_+/.test(e.textContent.trim())) e.remove(); });   // the blank "Name: ____" line is replaced by the typed details
+    copy.querySelectorAll("input, textarea, select").forEach((e) => { const t = h("span", {}, e.tagName === "SELECT" ? (e.selectedOptions[0] ? e.selectedOptions[0].textContent : "") : e.value); e.replaceWith(t); });
+    const lines = demoLines(d, code);
+    const block = lines.length ? h("div", { class: "export-demo" }, h("h3", {}, "Patient details"), h("p", {}, lines.map(([k, v], i) => [i ? "   |   " : "", h("b", {}, k + ": "), v]).flat())) : null;
+    const first = copy.querySelector(".letterhead");
+    if (block) { if (first && first.parentNode === copy) first.after(block); else copy.prepend(block); }
+    wrap.append(copy);
+    return wrap;
+  }
+
+  // ---- PDF: the page is drawn to a picture and cut into A4 sheets (this also keeps Nepali text exact)
+  async function savePdf(wrap, base) {
+    if (!window.html2canvas || !window.jspdf) throw new Error("The PDF tools did not load. Reload the page and try again.");
+    wrap.classList.add("export-live"); document.body.append(wrap);
+    try {
+      const cv = await window.html2canvas(wrap, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+      const doc = new window.jspdf.jsPDF({ unit: "pt", format: "a4" }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 28;
+      const pw = W - 2 * M, ph = H - 2 * M, slicePx = Math.floor(cv.width * ph / pw);
+      for (let y = 0, page = 0; y < cv.height; y += slicePx, page++) {
+        const hh = Math.min(slicePx, cv.height - y), part = document.createElement("canvas"); part.width = cv.width; part.height = hh;
+        const ctx = part.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, part.width, hh); ctx.drawImage(cv, 0, y, cv.width, hh, 0, 0, cv.width, hh);
+        if (page) doc.addPage();
+        doc.addImage(part.toDataURL("image/jpeg", 0.92), "JPEG", M, M, pw, hh * pw / cv.width);
+      }
+      doc.save(base + ".pdf");
+    } finally { wrap.remove(); }
+  }
+
+  // ---- DOCX: a real Word file written here, with no outside library (a .docx is a zip of a few XML files)
+  const BLOCK = new Set(["DIV", "P", "H1", "H2", "H3", "H4", "UL", "OL", "LI", "TABLE", "SECTION", "HEADER", "FOOTER", "FIGURE"]);
+  const hasBlock = (n) => n.nodeType === 1 && (BLOCK.has(n.tagName) || [...n.children].some(hasBlock));
+  const xesc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+  const run = (t, o = {}) => `<w:r><w:rPr>${o.b ? "<w:b/>" : ""}${o.sz ? `<w:sz w:val="${o.sz}"/>` : ""}</w:rPr><w:t xml:space="preserve">${xesc(t)}</w:t></w:r>`;
+  function runsOf(n, o = {}) {
+    if (n.nodeType === 3) return n.nodeValue.replace(/\s+/g, " ") ? run(n.nodeValue.replace(/\s+/g, " "), o) : "";
+    if (n.nodeType !== 1) return "";
+    if (n.tagName === "BR") return "<w:r><w:br/></w:r>";
+    if (n.tagName === "IMG" || n.tagName === "SVG" || n.tagName === "CANVAS") return "";
+    const b = o.b || /^(B|STRONG|H1|H2|H3|H4|TH)$/.test(n.tagName) || (n.classList && n.classList.contains("badge") && false);
+    return [...n.childNodes].map((c) => runsOf(c, { ...o, b })).join("");
+  }
+  const para = (runs, o = {}) => runs.replace(/<w:r>/g, "<w:r>").trim() ? `<w:p><w:pPr><w:spacing w:before="${o.before || 0}" w:after="${o.after == null ? 80 : o.after}"/>${o.ind ? `<w:ind w:left="${o.ind}"/>` : ""}</w:pPr>${runs}</w:p>` : "";
+  function tableXml(t) {
+    const rows = [...t.querySelectorAll("tr")].filter((tr) => tr.closest("table") === t);
+    const w = 9500, ncol = Math.max(1, ...rows.map((tr) => tr.children.length)), cw = Math.floor(w / ncol), bd = (k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="999999"/>`;
+    const body = rows.map((tr) => `<w:tr>${[...tr.children].map((c) => {
+      const inner = hasBlock(c) ? walk(c) : para(runsOf(c, c.tagName === "TH" ? { b: true } : {}), { after: 20 });
+      return `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/></w:tcPr>${inner || "<w:p/>"}</w:tc>`;
+    }).join("")}</w:tr>`).join("");
+    return `<w:tbl><w:tblPr><w:tblW w:w="${w}" w:type="dxa"/><w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(bd).join("")}</w:tblBorders></w:tblPr><w:tblGrid>${Array(ncol).fill(`<w:gridCol w:w="${cw}"/>`).join("")}</w:tblGrid>${body}</w:tbl><w:p/>`;
+  }
+  function walk(node, depth = 0) {
+    let out = "", pend = "";
+    const flush = () => { out += para(pend); pend = ""; };
+    for (const c of node.childNodes) {
+      if (c.nodeType === 3 || (c.nodeType === 1 && !hasBlock(c))) { pend += runsOf(c); continue; }
+      if (c.nodeType !== 1) continue;
+      flush();
+      const tag = c.tagName;
+      if (/^H[1-4]$/.test(tag)) out += para(runsOf(c, { b: true, sz: tag === "H1" ? 36 : tag === "H2" ? 30 : 26 }), { before: 160, after: 80 });
+      else if (tag === "TABLE") out += tableXml(c);
+      else if (tag === "UL" || tag === "OL") { [...c.children].forEach((li, i) => { const deep = [...li.children].some(hasBlock); out += deep ? walk(li, depth + 1) : para(run((tag === "OL" ? (i + 1) + ". " : "\u2022 ")) + runsOf(li), { ind: 360 + depth * 360, after: 40 }); }); }
+      else if (tag === "LI") out += para(run("\u2022 ") + runsOf(c), { ind: 360 });
+      else out += walk(c, depth);
+    }
+    flush();
+    return out;
+  }
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (u) => { let c = 0xffffffff; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  function zipStore(files) {   // files: [[name, string]]; stored without compression
+    const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+    const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+    for (const [name, text] of files) {
+      const nb = enc.encode(name), data = enc.encode(text), crc = crc32(data);
+      const local = new Uint8Array([0x50, 0x4b, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0)]);
+      parts.push(local, nb, data);
+      central.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nb);
+      off += local.length + nb.length + data.length;
+    }
+    const cl = central.reduce((a, b) => a + b.length, 0), end = new Uint8Array([0x50, 0x4b, 5, 6, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cl), ...u32(off), ...u16(0)]);
+    return new Blob([...parts, ...central, end], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+  }
+  function saveDocx(wrap, base) {
+    const body = walk(wrap);
+    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+    const blob = zipStore([
+      ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`],
+      ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`],
+      ["word/document.xml", doc]]);
+    const a = h("a", { href: URL.createObjectURL(blob), download: base + ".docx" }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+
+  // one button that opens a short list: Print, Save as PDF, Save as DOCX. `rest` and `title` name the file and may be given as functions.
+  function shareMenu(p, rest, title) {
     const list = h("div", { class: "menu-list hidden" }), btn = h("button", {}, "Share ▾");
     const close = () => list.classList.add("hidden");
-    [["Print", onPrint], ["Save as PDF", onPdf], ["Email", onEmail]].forEach(([label, fn]) => { const b = h("button", { class: "menu-item" }, label); b.addEventListener("click", () => { close(); fn(); }); list.append(b); });
+    const make = (kind) => async () => {
+      try {
+        const d = await askDemographics(); if (!d) return;
+        const base = [safeName(d.name), p.code, val(rest)].filter(Boolean).join("-"), wrap = exportClone(d, p.code);
+        if (kind === "pdf") await savePdf(wrap, base); else saveDocx(wrap, base);
+      } catch (e) { alert(e.message || "Could not create the file."); }
+    };
+    [["Print", () => printDoc(pdfName(p, val(rest)), val(title))], ["Save as PDF", make("pdf")], ["Save as DOCX", make("docx")]].forEach(([label, fn]) => { const b = h("button", { class: "menu-item" }, label); b.addEventListener("click", () => { close(); fn(); }); list.append(b); });
     btn.addEventListener("click", (e) => { e.stopPropagation(); list.classList.toggle("hidden"); });
     document.addEventListener("click", close);
     window.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
     return h("div", { class: "menu noprint" }, btn, list);
-  }
-  function mailNotice(r, email) {
-    if (email && r.saved && !r.mailProgram) alert("No desktop mail program was found, so Gmail was opened in your browser."+"\n\n"+"The PDF is saved in the folder that opened: drag it into the new message."+"\n"+"The PDF is not encrypted, so delete it from that folder after sending.");
   }
   function datalist(id, items) { return h("datalist", { id }, items.map((i) => h("option", { value: i }))); }
 
@@ -317,9 +430,18 @@
     search.addEventListener("input", doSearch);
     search.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doSearch(); } });
     searchB.addEventListener("click", doSearch);
-    show(h("div", { class: "app" },
-      h("div", { class: "top" }, brand, h("span", { class: "grow" }), setB, logoutB),
-      h("div", { class: "body" }, h("div", { class: "side" }, h("div", { class: "tools" }, searchRow, add), list), main)));
+    // on a phone or tablet the patient list is a slide-in drawer, opened from the top bar and closed again once a patient is chosen
+    const menuB = h("button", { class: "menu-btn", type: "button", "aria-label": "Patients" }, "☰ Patients");
+    const backdrop = h("div", { class: "side-backdrop" });
+    const appEl = h("div", { class: "app" });
+    const setDrawer = (on) => appEl.classList.toggle("side-open", on);
+    menuB.addEventListener("click", () => setDrawer(!appEl.classList.contains("side-open")));
+    backdrop.addEventListener("click", () => setDrawer(false));
+    list.addEventListener("click", () => setDrawer(false)); add.addEventListener("click", () => setDrawer(false)); brand.addEventListener("click", () => setDrawer(false));
+    show(appEl);
+    appEl.append(
+      h("div", { class: "top" }, menuB, brand, h("span", { class: "grow" }), setB, logoutB),
+      h("div", { class: "body" }, h("div", { class: "side" }, h("div", { class: "tools" }, searchRow, add), list), main), backdrop);
     state.main = main; state.paintList = paint; state.searchBox = search; paint(); paintNav();
     if (state.patient) { const r = replaying; replaying = true; openPatient(state.patient.id); replaying = r; } else { const r = replaying; replaying = true; dashboard(); replaying = r; }
   }
@@ -1098,8 +1220,7 @@
     const n = await call("note", { id }), main = state.main; clear(main);
     const f = n.fields || {}, flagNames = Object.fromEntries(P.RED_FLAGS);
     const back = h("button", {}, "Back"); back.addEventListener("click", () => openPatient(p.id, "notes"));
-    const pdf = (email) => async () => { try { mailNotice(await call("printPdf", { fileName: pdfName(p, n.noteDate + "-SOAP"), title: "SOAP note", subject: "SOAP note", email }), email); } catch (e) { alert(e.message); } };
-    const share = shareMenu(() => printDoc(pdfName(p, n.noteDate + "-SOAP"), "SOAP note"), pdf(false), pdf(true));
+    const share = shareMenu(p, n.noteDate + "-SOAP", "SOAP note");
     const layoutToggle = h("button", { class: "noprint", title: "Sentences use less paper; the list shows one line per field" }, viewCompact ? "Show as a list" : "Show as sentences");
     layoutToggle.addEventListener("click", () => { viewCompact = !viewCompact; noteView(p, id); });
     const secs = SECTIONS.map((sec) => {
@@ -1240,8 +1361,7 @@
     let activeTab = "Exercises";
     const tabTitle = () => (activeTab === "Ergonomics" ? "Ergonomics advice" : "Home exercises");
     const tabFile = () => (activeTab === "Ergonomics" ? "ergonomics" : "home-exercises");
-    const pdf = (email) => async () => { try { mailNotice(await call("printPdf", { fileName: pdfName(p, tabFile()), title: tabTitle(), subject: tabTitle(), email }), email); } catch (e) { alert(e.message); } };
-    const share = shareMenu(() => printDoc(pdfName(p, tabFile()), tabTitle()), pdf(false), pdf(true));
+    const share = shareMenu(p, tabFile, tabTitle);
     const cards = [];   // { item, img, card }
     const body = h("div", { class: "hand" });
     phases.forEach(({ ph, items }) => {
@@ -1344,8 +1464,7 @@
       const back = h("button", {}, "Back"), edit = h("button", {}, "✎ Edit plan"), pub = h("button", { class: "primary" }, "Finalize & Publish");
       const handoutB = h("button", {}, "Patient handout"); handoutB.addEventListener("click", () => handoutView(p, plan));
       back.addEventListener("click", () => openPatient(p.id, "plans")); edit.addEventListener("click", () => planEditor(p, plan));
-      const send = (email) => async () => { try { mailNotice(await call("printPdf", { fileName: pdfName(p, "plan"), title: plan.title, subject: "Treatment plan", email }), email); } catch (e) { alert(e.message); } };
-      const share = shareMenu(() => printDoc(pdfName(p, "plan"), plan.title), send(false), send(true)); pub.addEventListener("click", () => act("publish"));
+      const share = shareMenu(p, "plan", plan.title); pub.addEventListener("click", () => act("publish"));
       main.append(letterheadEl(false), h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, plan.title), h("span", { class: "badge " + PLAN_BADGE[plan.status] }, PLAN_STATUS[plan.status]), h("span", { class: "muted small" }, `  Started ${plan.startDate}`)),
         h("div", { class: "row noprint" }, canEdit ? edit : null, handoutB, share, plan.status === "draft" ? pub : null, back)));
       main.append(h("div", { class: "p-ctx" },

@@ -358,3 +358,66 @@ table.ds-tests tbody td { padding-top: 7px; padding-bottom: 7px; }
 .flags.reasons-wide label:has(input:checked) { border-color: var(--accent, #1a8a5a); background: #eaf6f0; font-weight: 600; }
 .flags.reasons-wide input { width: 18px; height: 18px; flex: none; }
 .grid.one { grid-template-columns: 1fr; }
+
+/* the copy of a page that is turned into a PDF: drawn off screen, A4 width, on white */
+.export-live { position: absolute; left: -10000px; top: 0; width: 794px; padding: 24px; background: #fff; color: #1b2a22; }
+.export-demo { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
+.export-demo h3 { margin: 0 0 4px; font-size: 14px; }
+.export-demo p { margin: 0; font-size: 14px; }
+
+/* ---------------------------------------------------------------- phone and tablet */
+.menu-btn, .side-backdrop { display: none; }
+@media (max-width: 860px) {
+  body { font-size: 15px; }
+  .app { grid-template-rows: 54px minmax(0, 1fr); }
+  .top { padding: 0 10px; gap: 8px; }
+  .top .brand { font-size: 15px; white-space: nowrap; }
+  .top button { padding: 8px 10px; font-size: 13px; }
+  .menu-btn { display: inline-block; }
+  .body { grid-template-columns: minmax(0, 1fr); position: relative; }
+  /* the patient list slides in over the page */
+  .side { position: fixed; z-index: 60; top: 54px; bottom: 0; left: 0; width: min(88vw, 360px); transform: translateX(-102%); transition: transform .2s ease; box-shadow: 4px 0 24px rgba(0,0,0,.18); }
+  .app.side-open .side { transform: translateX(0); }
+  .app.side-open .side-backdrop { display: block; position: fixed; z-index: 55; inset: 54px 0 0 0; background: rgba(20,40,30,.35); }
+  .pitem { padding: 14px 16px; }
+  .main { padding: 14px 12px 80px; }
+  h1 { font-size: 20px; }
+  /* bigger touch targets; 16px text stops phones zooming in when a field is tapped */
+  button { min-height: 42px; }
+  input, select, textarea { font-size: 16px; padding: 10px 12px; min-height: 42px; }
+  input[type=checkbox], input[type=radio] { min-height: 0; width: 22px; height: 22px; flex: none; }
+  .flags label, .scale-item label.opt { padding: 6px 0; }
+  /* one column everywhere */
+  .grid, .grid.two, .grid.four, .cols, .fields-row.row-pain, .hand-grid { grid-template-columns: 1fr; }
+  .flags { grid-template-columns: 1fr; }
+  .flags.reasons-wide { grid-template-columns: 1fr; }
+  .p-ctx { grid-template-columns: 1fr 1fr; }
+  .p-phase-edit-head, .row-measure, .row-goal, .algo-row, .fl-row, .vital-row { grid-template-columns: 1fr 1fr; }
+  .item-row.hep { grid-template-columns: minmax(0, 1fr) auto; }
+  .lib-grid { grid-template-columns: 1fr; }
+  .panel { padding: 14px 12px; border-radius: 10px; }
+  .modal { width: calc(100vw - 20px); max-height: 90vh; overflow-y: auto; }
+  .modal .grid { grid-template-columns: 1fr; }
+  /* tab bars scroll sideways instead of wrapping into a pile */
+  .tabs { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 10px -12px; padding: 0 12px 2px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { white-space: nowrap; flex: none; padding: 10px 14px; }
+  .tabs.soap-tabs button { border: 1px solid var(--line); border-radius: 999px; }
+  /* wide tables scroll inside their own box */
+  table.t, .panel table { display: block; overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+  /* title rows: the title on top, the buttons below it at full width */
+  .main > .row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .main > .row > .grow { flex: none; }
+  .main > .row > button, .main > .row > .menu { width: 100%; }
+  .menu-list { left: 0; right: 0; min-width: 0; }
+  .panel > .row { flex-wrap: wrap; } .panel > .row > button { flex: 1 1 140px; }
+  .score { flex-wrap: wrap; }
+  .item { padding: 14px; }
+}
+@media (max-width: 480px) {
+  .p-ctx { grid-template-columns: 1fr; }
+  .p-phase-edit-head, .row-measure, .row-goal, .algo-row, .fl-row, .vital-row { grid-template-columns: 1fr; }
+  .top .brand { display: none; }
+  .menu-btn { flex: 1; text-align: left; }
+}
+@media (max-width: 860px) { .menu > button { width: 100%; } }
