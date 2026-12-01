@@ -11,7 +11,26 @@
   // ------------------------------------------------------------------ bridge (webapp build: talks to the Django backend over fetch, same {id,cmd,args} -> {id,ok,data|error} shape the desktop app used)
   let seq = 0;
   const csrfToken = JSON.parse(document.getElementById("csrf-token").textContent);
+  // Print, Save as PDF and Email run in the browser: the print dialog doubles as "Save as PDF"; Email opens a draft message
+  function browserPrint(args) {
+    const old = document.title;
+    document.title = String(args.fileName || args.title || old).replace(/\.pdf$/i, "");   // the print dialog suggests this as the PDF file name
+    const restore = () => { document.title = old; window.removeEventListener("afterprint", restore); };
+    window.addEventListener("afterprint", restore);
+    window.print();
+    setTimeout(restore, 60000);
+  }
   async function call(cmd, args) {
+    if (cmd === "printDoc") { browserPrint(args || {}); return {}; }
+    if (cmd === "printPdf") {
+      const a = args || {};
+      if (a.email) {
+        alert("Your browser's print window will open next: choose \"Save as PDF\" as the destination and save the file.\n\nThen your email program opens a new message: attach the saved PDF to it.");
+        browserPrint(a);
+        setTimeout(() => { location.href = "mailto:?subject=" + encodeURIComponent(a.subject || a.title || "") + "&body=" + encodeURIComponent("Please find the attached PDF."); }, 800);
+      } else { browserPrint(a); }
+      return {};
+    }
     const id = String(++seq);
     const res = await fetch("/api/bridge", { method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken }, body: JSON.stringify({ id, cmd, args: args || {} }) });
     const m = await res.json();
@@ -49,7 +68,9 @@
     const sex = { F: "female woman", M: "male man", O: "other" }[p.sex] || "";
     const text = [p.name, p.code, p.phone, p.address, sex, ageOf(p), p.dateOfBirth, ...Object.values(p).filter((v) => typeof v === "string")].join(" ").toLowerCase();
     const digits = text.replace(/[^0-9]/g, "");
-    return terms.every((t) => text.includes(t) || (/^[0-9+\-]+$/.test(t) && digits.includes(t.replace(/[^0-9]/g, ""))));
+    const squash = (x) => x.replace(/[\s\-_.]/g, "");
+    const code = squash(String(p.code || "").toLowerCase());
+    return terms.every((t) => text.includes(t) || (code && code.includes(squash(t))) || (/^[0-9+\-]+$/.test(t) && digits.includes(t.replace(/[^0-9]/g, ""))));
   }
   // ---- the clinic's letterhead at the top of every printed page one, and a signature line at the end
   function letterheadEl(visible) {
@@ -274,7 +295,9 @@
     try { await refreshLicense(); } catch { /* the notice is a courtesy */ }
     state.patients = await call("patients"); state.letterhead = await call("letterhead"); state.reasons = await call("visitReasons");
     const list = h("div", { class: "plist" }), main = h("div", { class: "main" });
-    const search = h("input", { placeholder: "Search by patient ID...", value: state.search });
+    const search = h("input", { type: "search", placeholder: "Search by patient ID...", value: state.search });
+    const searchB = h("button", { type: "button" }, "Search");
+    const searchRow = h("div", { style: "display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px" }, search, searchB);
     const add = h("button", { class: "primary" }, "New patient");
     const setB = h("button", {}, "Settings"); setB.addEventListener("click", () => settingsScreen());
     const logoutB = h("button", {}, "Log out"); logoutB.addEventListener("click", async () => {
@@ -290,10 +313,13 @@
       rows.forEach((p) => {
         const it = h("div", { class: "pitem" + (state.patient && state.patient.id === p.id ? " on" : "") }, h("div", { class: "n" }, h("span", { class: "badge" }, p.code)), reasonText(p) ? h("div", { class: "c" }, reasonText(p)) : null); it.addEventListener("click", () => openPatient(p.id)); list.append(it); });
     };
-    search.addEventListener("input", () => { state.search = search.value; paint(); });
+    const doSearch = () => { state.search = search.value; paint(); };
+    search.addEventListener("input", doSearch);
+    search.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); doSearch(); } });
+    searchB.addEventListener("click", doSearch);
     show(h("div", { class: "app" },
       h("div", { class: "top" }, brand, h("span", { class: "grow" }), setB, logoutB),
-      h("div", { class: "body" }, h("div", { class: "side" }, h("div", { class: "tools" }, search, add), list), main)));
+      h("div", { class: "body" }, h("div", { class: "side" }, h("div", { class: "tools" }, searchRow, add), list), main)));
     state.main = main; state.paintList = paint; state.searchBox = search; paint(); paintNav();
     if (state.patient) { const r = replaying; replaying = true; openPatient(state.patient.id); replaying = r; } else { const r = replaying; replaying = true; dashboard(); replaying = r; }
   }
@@ -777,10 +803,7 @@
     // the structured assessment of decision support sits inside the note, in the Objective tab; its answers are stored once, in the episode
     const testsHost = h("div");   // the special tests of the structured assessment are placed here by the assessment block
     let drawPlanHints = () => {};
-    const structured = window.SVDecision ? window.SVDecision.noteBlock({
-      p, testsHost, getNote: () => note, getConditions: () => (reasonsPick ? reasonConditions(reasonsPick.get()) : []), reasonsChosen: () => (reasonsPick ? reasonsPick.get().length : 0), changed: () => syncReasons(), testsListed: () => chosenWithTests().length > 0, ensureSaved: () => persist(), getDate: () => date.value, getAuthor: () => author.value.trim(),
-      getPain: () => (painTouched("painNow") ? inputs.painNow.value.trim() : ""), legacyFlags: () => Object.keys(flagBoxes).filter((k) => flagBoxes[k].checked), legacyFlagLabel: (k) => (P.RED_FLAGS.find((x) => x[0] === k) || [k, k])[1],
-    }) : null;
+    const structured = null;   // the structured assessment tab has been removed
     // the special tests of the chosen reasons that have no structured assessment, below it
     const testsBox = h("div", { class: "panel soap" });
     // the Plan tab offers outcome measures and goals for the ticked reasons; a click adds one to the table below, nothing is added by itself
@@ -1095,7 +1118,7 @@
       });
       return any ? box : null;   // a part with nothing recorded is left out
     });
-    const structured = window.SVDecision ? await window.SVDecision.noteSummary(p, id, viewCompact) : null;
+    const structured = null;
     if (structured) secs.splice(2, 0, structured);
     const testsText = [reasonTestsText(f.reasonTests, f.visitReasons), otherTestsText(f.otherTests, f.visitReasons)].filter(Boolean).join("\n");
     if (testsText) {
