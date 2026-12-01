@@ -352,9 +352,9 @@ table.ds-tests tbody td { padding-top: 7px; padding-bottom: 7px; }
 .hand-ot { margin-top: 12px; }
 @media print { .hand-care li.hand-off { display: none; } }
 
-/* new patient / edit visit: the reasons run in horizontal rows, with larger text */
-.flags.reasons-wide { display: flex; flex-wrap: wrap; gap: 10px 12px; }
-.flags.reasons-wide label { font-size: 1.05rem; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; cursor: pointer; }
+/* new patient / edit visit: the reasons sit in an even grid of equal-sized cells, with slightly larger text */
+.flags.reasons-wide { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.flags.reasons-wide label { font-size: 1rem; line-height: 1.3; padding: 11px 14px; min-height: 56px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; align-items: center; }
 .flags.reasons-wide label:has(input:checked) { border-color: var(--accent, #1a8a5a); background: #eaf6f0; font-weight: 600; }
-.flags.reasons-wide input { width: 18px; height: 18px; }
+.flags.reasons-wide input { width: 18px; height: 18px; flex: none; }
 .grid.one { grid-template-columns: 1fr; }
