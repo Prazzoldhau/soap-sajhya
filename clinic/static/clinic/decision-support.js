@@ -495,7 +495,7 @@
   async function noteSummary(p, noteId, compact) {
     const d = await call("dsNoteStructured", { noteId });
     if (!d.linked) return null;
-    const box = h("div", { class: "panel view soap" }, h("h2", {}, h("span", { class: "letter" }, "◆"), "Structured assessment"));
+    const box = h("div", { class: "panel view soap" }, h("h2", {}, "Structured assessment"));
     const flat = (v) => String(v).split(String.fromCharCode(10)).map((x) => x.trim()).filter(Boolean).map((x) => (".!?;:]".includes(x[x.length - 1]) ? x : x + ".")).join(" ");
     const row = (lab, val) => (compact ? box.append(h("p", { class: "narr" }, h("b", {}, lab + ": "), flat(val))) : box.append(h("div", { class: "lab" }, lab), h("div", { class: "val" }, val)));
     row("Assessment", `${d.conditionName} · ${label(d.type)} · ${d.date}${d.therapist ? " · " + d.therapist : ""}`);

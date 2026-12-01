@@ -423,4 +423,5 @@ table.ds-tests tbody td { padding-top: 7px; padding-bottom: 7px; }
 @media (max-width: 860px) { .menu > button { width: 100%; } }
 
 /* printing: free space at the top of the first page for a clinic's own letterhead */
-@media print { .main::before { content: ""; display: block; height: var(--top-space, 3cm); } }
+@media print { .main::before { content: ""; display: block; height: var(--top-space, 2cm); } }
+@media print { .letter { display: none !important; } }

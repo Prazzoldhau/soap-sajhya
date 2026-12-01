@@ -83,7 +83,7 @@
   // "Name-code-rest.pdf": the patient's name (without characters Windows does not allow in file names) comes first
   const pdfName = (p, rest) => [String(p.name || "").replace(/[<>:"\/\\|?*\u0000-\u001f]/g, "").replace(/\s+/g, "_").replace(/^[._]+|[._]+$/g, "").slice(0, 60), p.code, rest].filter(Boolean).join("-") + ".pdf";
   // blank space (cm) left at the top of printed and exported pages for a clinic's own letterhead paper; set in Settings
-  const topSpaceCm = () => { const v = parseFloat(state.letterhead && state.letterhead.topSpaceCm); return Number.isFinite(v) && v >= 0 ? Math.min(v, 12) : 3; };
+  const topSpaceCm = () => { const v = parseFloat(state.letterhead && state.letterhead.topSpaceCm); return Number.isFinite(v) && v >= 0 ? Math.min(v, 12) : 2; };
   async function printDoc(fileName, title) { try { await call("printDoc", { fileName, title }); } catch (e) { alert(e.message); } }
 
   // ------------------------------------------------------------------ Share: Print, Save as PDF, Save as DOCX
@@ -110,7 +110,7 @@
     const orig = [src, ...src.querySelectorAll("*")], dup = [copy, ...copy.querySelectorAll("*")];
     orig.forEach((o, i) => { if (dup[i] && getComputedStyle(o).display === "none") dup[i].setAttribute("data-drop", "1"); });   // whatever is hidden on screen (a tab that is not open) is left out
     copy.querySelectorAll("[data-drop]").forEach((e) => e.remove());
-    copy.querySelectorAll(".noprint, button, .tabs, input[type=checkbox], script, style, datalist").forEach((e) => e.remove());
+    copy.querySelectorAll(".letter, .noprint, button, .tabs, input[type=checkbox], script, style, datalist").forEach((e) => e.remove());
     copy.querySelectorAll(".muted").forEach((e) => { if (/^Name:\s*_+/.test(e.textContent.trim())) e.remove(); });   // the blank "Name: ____" line is replaced by the typed details
     copy.querySelectorAll("input, textarea, select").forEach((e) => { const t = h("span", {}, e.tagName === "SELECT" ? (e.selectedOptions[0] ? e.selectedOptions[0].textContent : "") : e.value); e.replaceWith(t); });
     const lines = demoLines(d, copy.textContent.includes(code) ? "" : code);   // the patient ID is added only when the page does not already show it
@@ -568,7 +568,7 @@
     drawPreview();
     main.append(h("h1", {}, "Letterhead"), h("p", { class: "muted" }, "Printed at the top of every SOAP note and treatment plan, with a signature line at the end."),
       h("div", { class: "panel" }, h("div", { class: "grid two" }, text("clinicName", "Clinic name"), text("tagline", "Tagline (optional)"), text("address", "Address"), text("phone", "Phone"), text("email", "Email"),
-        text("registration", "Registration number", "e.g. NHPC no."), text("therapistName", "Therapist name"), text("qualification", "Qualification", "e.g. BPT, MPT"), text("topSpaceCm", "Blank space at the top when printing (cm)", "Leave room for your own printed letterhead. Used when printing and saving PDF or DOCX. 0 to 12, for example 3.")),
+        text("registration", "Registration number", "e.g. NHPC no."), text("therapistName", "Therapist name"), text("qualification", "Qualification", "e.g. BPT, MPT"), text("topSpaceCm", "Blank space at the top when printing (cm)", "Leave room for your own printed letterhead. Used when printing and saving PDF or DOCX. 0 to 12, for example 2.")),
         h("div", { class: "row", style: "margin-top:12px" }, field("Logo (PNG or JPEG)", file), clearLogo)),
       h("h3", {}, "Preview"), h("div", { class: "panel" }, preview), err, h("div", { class: "row" }, save), licensePanel(state.license));
   }
@@ -1216,7 +1216,7 @@
     if (sec.letter === "S") blocks.splice(1, 0, ...specParas("history")); else if (sec.letter === "O") blocks.splice(2, 0, ...specParas("observation"));
     blocks = blocks.filter(Boolean);
     if (!blocks.length) return null;   // a part with nothing recorded is left out (the plan is added from the treatment plan screen)
-    return h("div", { class: "panel view soap" }, h("h2", {}, h("span", { class: "letter" }, sec.letter), sec.title), ...blocks);
+    return h("div", { class: "panel view soap" }, h("h2", {}, sec.title), ...blocks);
   }
 
   async function noteView(p, id) {
@@ -1228,7 +1228,7 @@
     layoutToggle.addEventListener("click", () => { viewCompact = !viewCompact; noteView(p, id); });
     const secs = SECTIONS.map((sec) => {
       if (viewCompact) return narrativeSection(sec, f, flagNames);
-      const box = h("div", { class: "panel view soap" }, h("h2", {}, h("span", { class: "letter" }, sec.letter), sec.title));
+      const box = h("div", { class: "panel view soap" }, h("h2", {}, sec.title));
       let any = false;
       sec.fields.forEach((fd) => {
         if (fd.kind === "limits") { const t = limitsText(f.functionalLimitItems); if (t) { any = true; box.append(h("div", { class: "lab" }, "Limited activities"), h("div", { class: "val" }, t.split("; ").join(String.fromCharCode(10)))); } }
@@ -1247,7 +1247,7 @@
     if (structured) secs.splice(2, 0, structured);
     const testsText = [reasonTestsText(f.reasonTests, f.visitReasons), otherTestsText(f.otherTests, f.visitReasons)].filter(Boolean).join("\n");
     if (testsText) {
-      const tb = h("div", { class: "panel view soap" }, h("h2", {}, h("span", { class: "letter" }, "O"), "Special tests"), viewCompact ? h("div", {}, ...testsText.split(String.fromCharCode(10)).filter((x) => x.trim()).map((x) => h("p", { class: "narr" }, flatText(x)))) : h("div", { class: "val" }, testsText));
+      const tb = h("div", { class: "panel view soap" }, h("h2", {}, "Special tests"), viewCompact ? h("div", {}, ...testsText.split(String.fromCharCode(10)).filter((x) => x.trim()).map((x) => h("p", { class: "narr" }, flatText(x)))) : h("div", { class: "val" }, testsText));
       secs.splice(structured ? 3 : 2, 0, tb);
     }
     const adds = (n.addenda || []).map((a) => h("div", { class: "addendum" }, h("div", { class: "small muted" }, "Addendum · " + a.createdAt.slice(0, 16).replace("T", " ") + (a.author ? " · " + a.author : "")), h("div", { class: "val" }, a.text)));
