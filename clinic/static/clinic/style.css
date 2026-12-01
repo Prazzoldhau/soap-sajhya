@@ -351,3 +351,10 @@ table.ds-tests tbody td { padding-top: 7px; padding-bottom: 7px; }
 .hand-incl-li { margin: 0 8px 0 0; vertical-align: middle; } .hand-incl-li input { width: auto; } .hand-care li.hand-off { opacity: 0.35; }
 .hand-ot { margin-top: 12px; }
 @media print { .hand-care li.hand-off { display: none; } }
+
+/* new patient / edit visit: the reasons run in horizontal rows, with larger text */
+.flags.reasons-wide { display: flex; flex-wrap: wrap; gap: 10px 12px; }
+.flags.reasons-wide label { font-size: 1.05rem; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; cursor: pointer; }
+.flags.reasons-wide label:has(input:checked) { border-color: var(--accent, #1a8a5a); background: #eaf6f0; font-weight: 600; }
+.flags.reasons-wide input { width: 18px; height: 18px; }
+.grid.one { grid-template-columns: 1fr; }

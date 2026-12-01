@@ -407,7 +407,8 @@
     const err = errBox();
     const reason = h("textarea", { rows: 2, placeholder: "e.g. for 3 weeks, after lifting (optional)" }, p ? p.reasonForVisit || "" : "");
     const picker = reasonPicker(p && p.visitReasons);
-    const save = h("button", { class: "primary" }, "Save"), cancel = h("button", {}, "Cancel");
+    const save = h("button", { class: "primary" }, p ? "Save" : "Enroll"), cancel = h("button", {}, "Cancel");
+    picker.el.classList.add("reasons-wide");   // the reasons run in horizontal rows with larger text
     cancel.addEventListener("click", () => (p ? openPatient(p.id) : mainScreen()));
     save.addEventListener("click", async () => {
       try {
@@ -416,7 +417,7 @@
       } catch (e) { setErr(err, e.message); }
     });
     main.append(h("h1", {}, p ? "Edit visit" : "New patient"), p ? null : h("p", { class: "muted" }, "No name or other patient details are collected here - just the reason for the visit. A code is generated to refer back to this patient on a later visit."),
-      h("div", { class: "panel" }, h("div", { class: "grid" }, field("Reason for visit", picker.el), field("Details", reason)), err, h("div", { class: "row" }, save, cancel)));
+      h("div", { class: "panel" }, h("div", { class: "grid one" }, field("Reason for visit", picker.el), field("Details", reason)), err, h("div", { class: "row" }, save, cancel)));
   }
 
   // ------------------------------------------------------------------ settings: the letterhead printed on notes and plans
