@@ -995,15 +995,27 @@
         h("p", { class: "muted small" }, "Record the result of each test that was done. Leave a test blank if it was not done: blank is not the same as Negative. The lists are drafts until they have been confirmed by senior physiotherapists."));
       shown.forEach((r) => {
         const body = h("tbody");
+        const rows = [];
         r.tests.forEach((t) => {
           const tr = h("tr", {}, h("td", {}, t.label));
           const cells = testKeys(r, t).map(([, key]) => {
             const rr = resultRadios(reasonResults[key] || "", (v) => { if (v) reasonResults[key] = v; else delete reasonResults[key]; });
             return h("td", t.sided ? {} : { colspan: 2 }, rr.el);
           });
-          tr.append(...cells); body.append(tr);
+          tr.append(...cells); tr.dataset.label = t.label.toLowerCase(); rows.push(tr); body.append(tr);
         });
-        testsBox.append(h("div", { class: "group-box" }, h("h3", { class: "group-head" }, r.label), r.condition && structured ? h("p", { class: "muted small" }, "Recorded in the note itself, because the structured assessment of this note does not cover this condition.") : null, h("table", { class: "t ds-tests" }, h("thead", {}, h("tr", {}, h("th", {}, "Test"), h("th", {}, "Left"), h("th", {}, "Right"))), body)));
+        // a long list (shoulder, knee...) is filtered by name as you type, instead of scrolling to find one
+        const none = h("tr", { class: "hidden" }, h("td", { colspan: 3, class: "muted small" }, "No test matches that search."));
+        body.append(none);
+        const search = h("input", { type: "search", class: "ds-test-search", placeholder: `Search ${rows.length} tests by name...` });
+        search.addEventListener("input", () => {
+          const q = search.value.trim().toLowerCase();
+          let shownCount = 0;
+          rows.forEach((row) => { const match = !q || row.dataset.label.includes(q); row.classList.toggle("hidden", !match); if (match) shownCount++; });
+          none.classList.toggle("hidden", shownCount !== 0);
+        });
+        testsBox.append(h("div", { class: "group-box" }, h("h3", { class: "group-head" }, r.label), r.condition && structured ? h("p", { class: "muted small" }, "Recorded in the note itself, because the structured assessment of this note does not cover this condition.") : null,
+          r.tests.length > 5 ? search : null, h("table", { class: "t ds-tests" }, h("thead", {}, h("tr", {}, h("th", {}, "Test"), h("th", {}, "Left"), h("th", {}, "Right"))), body)));
       });
     };
     // the chosen reasons decide which structured assessment, and so which special tests, the note shows; the free-text table is only for other reasons

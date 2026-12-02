@@ -288,11 +288,28 @@
     });
 
     // one row per test; a sided test has a Left and a Right result, any other test one result across both columns; blank means the test was not done
+    // a long list (shoulder, knee...) is filtered by name as you type, instead of scrolling to find one
     function testGrid(section) {
       const byTest = new Map();
       section.fields.forEach((f) => { if (!byTest.has(f.test)) byTest.set(f.test, []); byTest.get(f.test).push(f); });
-      const rows = [...byTest.values()].map((fs) => h("tr", {}, h("td", {}, fs[0].testLabel), ...(fs[0].side ? fs.map((f) => h("td", {}, control(f))) : [h("td", { colspan: 2 }, control(fs[0]))])));
-      return h("table", { class: "t ds-tests" }, h("thead", {}, h("tr", {}, ["Test", "Left", "Right"].map((t) => h("th", {}, t)))), h("tbody", {}, rows));
+      const entries = [...byTest.values()];
+      const rows = entries.map((fs) => {
+        const row = h("tr", {}, h("td", {}, fs[0].testLabel), ...(fs[0].side ? fs.map((f) => h("td", {}, control(f))) : [h("td", { colspan: 2 }, control(fs[0]))]));
+        row.dataset.label = fs[0].testLabel.toLowerCase();
+        return row;
+      });
+      const none = h("tr", { class: "hidden" }, h("td", { colspan: 3, class: "muted small" }, "No test matches that search."));
+      const search = h("input", { type: "search", class: "ds-test-search", placeholder: `Search ${entries.length} tests by name...` });
+      const filter = () => {
+        const q = search.value.trim().toLowerCase();
+        let shown = 0;
+        rows.forEach((row) => { const match = !q || row.dataset.label.includes(q); row.classList.toggle("hidden", !match); if (match) shown++; });
+        none.classList.toggle("hidden", shown !== 0);
+      };
+      search.addEventListener("input", filter);
+      return entries.length > 5
+        ? h("div", {}, search, h("table", { class: "t ds-tests" }, h("thead", {}, h("tr", {}, ["Test", "Left", "Right"].map((t) => h("th", {}, t)))), h("tbody", {}, rows, none)))
+        : h("table", { class: "t ds-tests" }, h("thead", {}, h("tr", {}, ["Test", "Left", "Right"].map((t) => h("th", {}, t)))), h("tbody", {}, rows));
     }
 
     const collect = () => { const fields = {}; Object.entries(controls).forEach(([id, c]) => { const v = c.get(); if (v !== "") fields[id] = v; }); return fields; };

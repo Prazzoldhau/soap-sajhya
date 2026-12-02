@@ -185,6 +185,7 @@ table.t { width: 100%; border-collapse: collapse; } table.t th { text-align: lef
 .ds-tests td:first-child { width: 24%; }
 .ds-tests .rr { flex-wrap: nowrap; gap: 4px 12px; }
 .ds-tests td, .ds-tests th { padding-left: 6px; padding-right: 6px; }
+.ds-test-search { margin: 0 0 10px; max-width: 320px; }
 .sugg { margin-top: 8px; }
 .sugg button { margin: 3px 6px 3px 0; padding: 3px 10px; font-weight: 600; font-size: 14px; }
 .scale-pick { max-height: 280px; overflow-y: auto; margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }

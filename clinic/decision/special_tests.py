@@ -45,6 +45,8 @@ SHOULDER = [
     t("belly_press", "Belly press test (subscapularis)", True), t("resisted_er", "Resisted external rotation (infraspinatus)", True), t("yocum", "Yocum test", True),
     t("relocation", "Relocation test", True), t("sulcus", "Sulcus sign", True), t("load_shift", "Load and shift test", True),
     t("yergason", "Yergason test", True), t("crank", "Crank test", True),
+    t("paxinos_sign", "Paxinos sign (AC joint)", True), t("ac_shear", "AC shear test", True), t("resisted_ac_extension", "Resisted AC joint extension test", True),
+    t("uppercut", "Uppercut test (biceps)", True), t("bicipital_groove_palpation", "Bicipital groove palpation", True),
 ]
 
 HIP = [
