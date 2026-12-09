@@ -1929,13 +1929,24 @@
         const s = await call("telerehaStart", { patientId: p.id });
         clear(callBox);
         const therapistName = (state.letterhead && state.letterhead.therapistName) || "Therapist";
+        const patientUrl = `https://meet.jit.si/${s.room}`;
         const frame = h("iframe", {
-          src: `https://meet.jit.si/${s.room}#config.prejoinPageEnabled=false&config.disableDeepLinking=true&userInfo.displayName="${encodeURIComponent(therapistName)}"`,
+          src: `${patientUrl}#config.prejoinPageEnabled=false&config.disableDeepLinking=true&userInfo.displayName="${encodeURIComponent(therapistName)}"`,
           allow: "camera; microphone; display-capture; fullscreen", class: "telereha-frame",
         });
         const end = h("button", {}, "End and close");
         end.addEventListener("click", () => { clear(callBox); callBox.append(h("h2", {}, "Video call"), start, err); openPatient(p.id, "telereha"); });
-        callBox.append(h("div", { class: "row" }, h("h2", { class: "grow" }, "Video call"), end), frame);
+        const linkBox = h("input", { readonly: true, value: patientUrl, class: "grow" });
+        linkBox.addEventListener("click", () => linkBox.select());
+        const copyBtn = h("button", {}, "Copy patient link");
+        copyBtn.addEventListener("click", async () => {
+          try { await navigator.clipboard.writeText(patientUrl); copyBtn.textContent = "Copied!"; }
+          catch { linkBox.select(); document.execCommand("copy"); copyBtn.textContent = "Copied!"; }
+          setTimeout(() => { copyBtn.textContent = "Copy patient link"; }, 2000);
+        });
+        callBox.append(h("div", { class: "row" }, h("h2", { class: "grow" }, "Video call"), end), frame,
+          h("p", { class: "muted small" }, "Send this link to the patient (WhatsApp, SMS, ...) - opening it joins the same call, no app or account needed."),
+          h("div", { class: "row" }, linkBox, copyBtn));
       } catch (e) { setErr(err, e.message); start.disabled = false; }
     });
     callBox.append(h("h2", {}, "Video call"), h("p", { class: "muted small" }, "Runs on Jitsi Meet's free public video service (meet.jit.si): no account, no recording. Each session gets its own private link; nobody can join without it."), start, err);
