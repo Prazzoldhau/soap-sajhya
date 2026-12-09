@@ -67,6 +67,11 @@ def to_frontend(scale):
 def max_score(scale):
     if scale.get("scoring") == "percent":
         return 100
+    if scale.get("max_score") is not None:
+        # an explicit override: for a scale with mutually exclusive branches of items (only one of
+        # which is ever answered, each optional, each with its own ceiling - VISA-P's question 8),
+        # summing every item's own maximum would overcount every branch not taken
+        return scale["max_score"]
     items = scale.get("items", [])
     if not items:
         return None
