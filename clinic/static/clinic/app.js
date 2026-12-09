@@ -458,12 +458,12 @@
     const edit = h("button", {}, "Edit details"); edit.addEventListener("click", () => patientForm(p));
     main.append(h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, h("span", { class: "badge" }, p.code)), reasonText(p) ? h("div", { class: "reason" }, h("b", {}, "Reason for visit: "), reasonText(p)) : null), edit));
     const tabs = h("div", { class: "tabs" }), body = h("div", {});
-    [["notes", "SOAP notes"], ["plans", "Treatment plans"], ["assess", "Outcome measures"], ["decision", "Decision support"]].forEach(([k, label]) => {
+    [["notes", "SOAP notes"], ["plans", "Treatment plans"], ["assess", "Outcome measures"], ["decision", "Decision support"], ["telereha", "Telereha"]].forEach(([k, label]) => {
       const b = h("button", { class: state.tab === k ? "on" : "" }, label);
       b.addEventListener("click", () => { state.tab = k; openPatient(id); }); tabs.append(b);
     });
     main.append(tabs, body);
-    try { await ({ notes: notesTab, plans: plansTab, assess: assessTab, decision: (b, pt) => window.SVDecision.tab(b, pt) })[state.tab](body, p); } catch (e) { body.append(h("div", { class: "err" }, e.message)); }
+    try { await ({ notes: notesTab, plans: plansTab, assess: assessTab, decision: (b, pt) => window.SVDecision.tab(b, pt), telereha: telerehaTab })[state.tab](body, p); } catch (e) { body.append(h("div", { class: "err" }, e.message)); }
   }
 
   // the reasons for a visit are chosen from a list; the text next to them holds the details
@@ -1911,6 +1911,64 @@
       const del = h("button", { class: "danger" }, "Delete"); del.addEventListener("click", async (e) => { e.stopPropagation(); if (confirm("Delete this outcome measure?")) { await call("deleteAssessment", { id: a.id }); openPatient(p.id, "assess"); } });
       body.append(h("div", { class: "item" }, h("div", { class: "grow" }, h("div", { class: "t" }, `${a.abbreviation || a.scaleName} · ${a.score}${a.maxScore != null ? " / " + a.maxScore : ""} ${a.unit || ""}`), h("div", { class: "s" }, `${a.date} · ${a.band || ""}${a.change ? " · " + a.change : ""}${a.note ? " · " + a.note : ""}`)), del));
     });
+  }
+
+  // ------------------------------------------------------------------ telerehabilitation: a video call (Jitsi Meet's free public instance, embedded - nothing self-hosted),
+  // the patient's own home exercises shown alongside it, and quick links to the forms a session usually ends with
+  async function telerehaTab(body, p) {
+    const [sessions, plans] = await Promise.all([call("telerehaSessions", { patientId: p.id }), call("plans", { patientId: p.id })]);
+    const activePlan = plans.find((pl) => pl.status === "active");
+    const hepItems = activePlan ? (activePlan.phases || []).flatMap((ph) => (ph.items || []).filter((i) => i.kind === "hep").map((i) => ({ ...i, phase: ph.name }))) : [];
+
+    const callBox = h("div", { class: "panel" });
+    const start = h("button", { class: "primary" }, "Start video call");
+    const err = errBox();
+    start.addEventListener("click", async () => {
+      setErr(err, ""); start.disabled = true;
+      try {
+        const s = await call("telerehaStart", { patientId: p.id });
+        clear(callBox);
+        const therapistName = (state.letterhead && state.letterhead.therapistName) || "Therapist";
+        const frame = h("iframe", {
+          src: `https://meet.jit.si/${s.room}#config.prejoinPageEnabled=false&config.disableDeepLinking=true&userInfo.displayName="${encodeURIComponent(therapistName)}"`,
+          allow: "camera; microphone; display-capture; fullscreen", class: "telereha-frame",
+        });
+        const end = h("button", {}, "End and close");
+        end.addEventListener("click", () => { clear(callBox); callBox.append(h("h2", {}, "Video call"), start, err); openPatient(p.id, "telereha"); });
+        callBox.append(h("div", { class: "row" }, h("h2", { class: "grow" }, "Video call"), end), frame);
+      } catch (e) { setErr(err, e.message); start.disabled = false; }
+    });
+    callBox.append(h("h2", {}, "Video call"), h("p", { class: "muted small" }, "Runs on Jitsi Meet's free public video service (meet.jit.si): no account, no recording. Each session gets its own private link; nobody can join without it."), start, err);
+
+    const exBox = h("div", { class: "panel" });
+    exBox.append(h("h2", {}, "Show the patient their exercises"));
+    if (!activePlan) {
+      exBox.append(h("p", { class: "muted small" }, "This patient has no active treatment plan yet."));
+    } else if (!hepItems.length) {
+      exBox.append(h("p", { class: "muted small" }, `The active plan (${activePlan.title || "Treatment Plan"}) has no home exercises listed yet.`));
+    } else {
+      exBox.append(h("p", { class: "muted small" }, `From ${activePlan.title || "Treatment Plan"}. Share your screen in the call and step through these with the patient.`));
+      const grid = h("div", { class: "lib-grid" });
+      hepItems.forEach((it) => {
+        const img = h("img", { class: "lib-img", alt: "" });
+        if (it.imagePath) libImage(it.imagePath, img); else img.classList.add("lib-missing");
+        grid.append(h("div", { class: "lib-card" }, img, h("div", { class: "lib-body" }, h("div", { class: "t" }, it.text), h("div", { class: "muted small" }, [it.phase, it.dosage].filter(Boolean).join(" · ")))));
+      });
+      exBox.append(grid);
+    }
+
+    const formsBox = h("div", { class: "panel" });
+    const toAssess = h("button", {}, "Record an outcome measure"); toAssess.addEventListener("click", () => openPatient(p.id, "assess"));
+    const toDecision = h("button", {}, "Open decision support (structured assessment)"); toDecision.addEventListener("click", () => openPatient(p.id, "decision"));
+    formsBox.append(h("h2", {}, "Forms for this visit"), h("p", { class: "muted small" }, "The same outcome-measure scales and structured assessments used in clinic - nothing new to fill in, just reached from here."),
+      h("div", { class: "row" }, toAssess, toDecision));
+
+    const histBox = h("div", {});
+    histBox.append(h("h2", {}, "Past sessions"));
+    if (!sessions.length) histBox.append(h("p", { class: "muted" }, "No video sessions yet."));
+    sessions.forEach((s) => histBox.append(h("div", { class: "item" }, h("div", { class: "grow" }, h("div", { class: "t" }, new Date(s.startedAt).toLocaleString())))));
+
+    body.append(callBox, exBox, formsBox, histBox);
   }
 
   /// <param name="ctx">Set when the scale is an outcome measure of an episode of care (decision support): { episodeId, onDone }.</param>

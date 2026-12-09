@@ -65,12 +65,21 @@ same patient again on a later visit. A finalised note's printed/exported view le
 actually in the patient's hands - their name never needs to touch the server at all. This removed the
 need for the name-encryption layer entirely (see below, `clinic/fields.py` no longer exists).
 
+**Telerehabilitation** (`clinic/telereha.py`, `clinic/exercise_library.py`): a "Telereha" tab per
+patient with a one-click video call, the active treatment plan's home exercises shown alongside it to
+walk through with the patient, and quick links into the existing outcome-measure and structured-
+assessment forms. The call itself is embedded Jitsi Meet (the free public `meet.jit.si` instance - no
+account, no self-hosted server, no recording); each session gets its own random, unguessable room so
+nobody can join without the link, and nothing about the call's content ever touches this server, only a
+short "a session happened at this time" record. The exercise library proxy
+(`exerciseLibrary`/`exerciseImage`, reading the Sajhya exercise library live from sajhya.com) is ported
+and wired in too - needs a `LIBRARY_KEY` environment variable (ask whoever looks after sajhya.com for
+one); without it, both the Telereha exercise panel's pictures and the Treatment plan's own Library tab
+say plainly that a key is needed, rather than failing silently.
+
 ## What's deferred to a later phase
 
-PDF export/printing (today's browser print-to-PDF partially covers this; a true editable .docx export
-is not built), the exercise library proxy (`exerciseLibrary`/`exerciseImage`, fetching from sajhya.com),
-licensing, and per-clinic logins (everyone currently shares one instance - a deliberate choice for this
-pilot, not an oversight).
+A true editable .docx export of plans/handouts beyond today's browser print-to-PDF, and licensing.
 
 ## Data protection choices (why, not just what)
 
