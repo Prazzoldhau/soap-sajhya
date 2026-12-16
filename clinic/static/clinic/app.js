@@ -458,12 +458,12 @@
     const edit = h("button", {}, "Edit details"); edit.addEventListener("click", () => patientForm(p));
     main.append(h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, h("span", { class: "badge" }, p.code)), reasonText(p) ? h("div", { class: "reason" }, h("b", {}, "Reason for visit: "), reasonText(p)) : null), edit));
     const tabs = h("div", { class: "tabs" }), body = h("div", {});
-    [["notes", "SOAP notes"], ["plans", "Treatment plans"], ["assess", "Outcome measures"], ["decision", "Decision support"], ["telereha", "Telereha"]].forEach(([k, label]) => {
+    [["notes", "SOAP notes"], ["plans", "Treatment plans"], ["assess", "Outcome measures"], ["decision", "Decision support"], ["telereha", "Telereha"], ["copm", "Goals (COPM)"]].forEach(([k, label]) => {
       const b = h("button", { class: state.tab === k ? "on" : "" }, label);
       b.addEventListener("click", () => { state.tab = k; openPatient(id); }); tabs.append(b);
     });
     main.append(tabs, body);
-    try { await ({ notes: notesTab, plans: plansTab, assess: assessTab, decision: (b, pt) => window.SVDecision.tab(b, pt), telereha: telerehaTab })[state.tab](body, p); } catch (e) { body.append(h("div", { class: "err" }, e.message)); }
+    try { await ({ notes: notesTab, plans: plansTab, assess: assessTab, decision: (b, pt) => window.SVDecision.tab(b, pt), telereha: telerehaTab, copm: copmTab })[state.tab](body, p); } catch (e) { body.append(h("div", { class: "err" }, e.message)); }
   }
 
   // the reasons for a visit are chosen from a list; the text next to them holds the details
@@ -1971,8 +1971,9 @@
     const formsBox = h("div", { class: "panel" });
     const toAssess = h("button", {}, "Record an outcome measure"); toAssess.addEventListener("click", () => openPatient(p.id, "assess"));
     const toDecision = h("button", {}, "Open decision support (structured assessment)"); toDecision.addEventListener("click", () => openPatient(p.id, "decision"));
+    const toCopm = h("button", {}, "COPM goal setting"); toCopm.addEventListener("click", () => openPatient(p.id, "copm"));
     formsBox.append(h("h2", {}, "Forms for this visit"), h("p", { class: "muted small" }, "The same outcome-measure scales and structured assessments used in clinic - nothing new to fill in, just reached from here."),
-      h("div", { class: "row" }, toAssess, toDecision));
+      h("div", { class: "row" }, toAssess, toDecision, toCopm));
 
     const histBox = h("div", {});
     histBox.append(h("h2", {}, "Past sessions"));
@@ -1980,6 +1981,100 @@
     sessions.forEach((s) => histBox.append(h("div", { class: "item" }, h("div", { class: "grow" }, h("div", { class: "t" }, new Date(s.startedAt).toLocaleString())))));
 
     body.append(callBox, exBox, formsBox, histBox);
+  }
+
+  // ------------------------------------------------------------------ COPM-style goal setting: the patient (or a parent/caregiver speaking for a
+  // child) names their own problem activities, rates importance/performance/satisfaction (1-10), and re-rates performance/satisfaction later to see real change
+  const COPM_AREA_LABEL = { selfcare: "Self-care", productivity: "Productivity", leisure: "Leisure" };
+  const COPM_RESPONDENT_LABEL = { patient: "Patient", parent: "Parent / caregiver", both: "Patient and parent / caregiver" };
+  const fmtDelta = (n) => (n > 0 ? "+" : "") + n.toFixed(1);
+  const blankCopmGoal = () => ({ area: "selfcare", description: "", importance: null, performanceInitial: null, satisfactionInitial: null, performanceReassess: null, satisfactionReassess: null });
+
+  // writes straight through to g[key] on every change, so a goal's own data survives when adding or
+  // removing another goal forces every card (including this one) to be torn down and rebuilt
+  function copmRatingSlider(g, key, label, optional) {
+    const has = g[key] != null;
+    if (!optional || has) g[key] = has ? g[key] : 5;
+    const t = h("input", { type: "range", min: 1, max: 10, step: 1, value: has ? g[key] : 5, list: "dl-copm-1-10" });
+    if (!optional || has) t.dataset.touched = "1";
+    const out = h("output", { class: "pain-out" });
+    const refresh = () => { const on = !optional || t.dataset.touched === "1"; out.textContent = on ? t.value : "—"; t.classList.toggle("pain-unset", !on); };
+    t.addEventListener("input", () => { t.dataset.touched = "1"; g[key] = Number(t.value); refresh(); });
+    const clearBtn = optional ? h("button", { type: "button", class: "pain-clear", title: "Clear: not recorded" }, "×") : null;
+    if (clearBtn) clearBtn.addEventListener("click", () => { delete t.dataset.touched; t.value = 5; g[key] = null; refresh(); });
+    refresh();
+    const scale = h("div", { class: "pain-scale" }, Array.from({ length: 10 }, (_, i) => h("span", {}, String(i + 1))));
+    return field(label, h("div", { class: "pain-slider" }, h("div", { class: "pain-track-wrap" }, t, scale), out, clearBtn));
+  }
+
+  function copmGoalCard(g, idx, onRemove) {
+    const areaSel = h("select", {}, Object.entries(COPM_AREA_LABEL).map(([k, v]) => h("option", { value: k, selected: g.area === k }, v)));
+    areaSel.addEventListener("change", () => { g.area = areaSel.value; });
+    const desc = h("textarea", { rows: 2, placeholder: 'In the patient’s (or parent’s) own words, e.g. "Getting dressed by myself" or "Playing football with friends"' }, g.description || "");
+    desc.addEventListener("input", () => { g.description = desc.value; });
+    const del = h("button", { class: "icon-btn", title: "Remove this goal" }, "✕"); del.addEventListener("click", onRemove);
+    return h("div", { class: "panel", style: "margin-bottom:12px" },
+      h("div", { class: "row" }, h("b", { class: "grow" }, `Goal ${idx + 1}`), del),
+      h("div", { class: "grid" }, field("Area", areaSel)),
+      field("Activity", desc),
+      copmRatingSlider(g, "importance", "Importance (1-10)", false),
+      copmRatingSlider(g, "performanceInitial", "Performance now (1-10)", false),
+      copmRatingSlider(g, "satisfactionInitial", "Satisfaction with performance now (1-10)", false),
+      h("h4", { class: "muted small", style: "margin-top:14px" }, "Reassessment (fill in at a later visit, once the same goal has been worked on)"),
+      copmRatingSlider(g, "performanceReassess", "Performance at reassessment (1-10)", true),
+      copmRatingSlider(g, "satisfactionReassess", "Satisfaction at reassessment (1-10)", true));
+  }
+
+  async function copmTab(body, p) {
+    const list = await call("copmList", { patientId: p.id });
+    const add = h("button", { class: "primary" }, "New COPM goal set"); add.addEventListener("click", () => copmEditor(p, null));
+    body.append(h("div", { class: "row" }, h("h2", { class: "grow" }, "Goal setting (COPM)"), add),
+      h("p", { class: "muted small" }, "Modelled on the Canadian Occupational Performance Measure's structure: the patient - or a parent/caregiver speaking for a child - names up to five everyday activities that matter to them, rates how important each is, then rates their current performance and satisfaction (1-10). The same goals are re-rated at a later visit to see whether performance and satisfaction actually changed; a change of 2 or more points is considered clinically important."));
+    if (!list.length) body.append(h("p", { class: "muted" }, "No COPM goal sets yet."));
+    list.forEach((c) => {
+      const n = c.goals.length;
+      const change = c.performanceChange != null ? `Reassessed: performance Δ ${fmtDelta(c.performanceChange)}, satisfaction Δ ${fmtDelta(c.satisfactionChange)}${c.clinicallyImportant ? " · clinically important change" : ""}` : "Not yet reassessed";
+      const del = h("button", { class: "danger" }, "Delete");
+      del.addEventListener("click", async (e) => { e.stopPropagation(); if (confirm("Delete this COPM goal set?")) { await call("deleteCopm", { id: c.id }); openPatient(p.id, "copm"); } });
+      const it = h("div", { class: "item" }, h("div", { class: "grow" }, h("div", { class: "t" }, `${c.date} · ${n} goal${n === 1 ? "" : "s"} · ${COPM_RESPONDENT_LABEL[c.respondent] || c.respondent}`), h("div", { class: "s" }, change)), del);
+      it.addEventListener("click", () => copmEditor(p, c));
+      body.append(it);
+    });
+  }
+
+  async function copmEditor(p, existing) {
+    const main = state.main; clear(main);
+    const S = existing ? { date: existing.date, reassessDate: existing.reassessDate || "", respondent: existing.respondent, goals: existing.goals.map((g) => ({ ...g })) }
+      : { date: today(), reassessDate: "", respondent: "patient", goals: [blankCopmGoal()] };
+    const err = errBox();
+    const date = h("input", { type: "date", value: S.date });
+    const reassessDate = h("input", { type: "date", value: S.reassessDate });
+    const respondent = h("select", {}, Object.entries(COPM_RESPONDENT_LABEL).map(([k, v]) => h("option", { value: k, selected: S.respondent === k }, v)));
+    const goalsBox = h("div");
+    function renderGoals() {
+      clear(goalsBox);
+      S.goals.forEach((g, i) => goalsBox.append(copmGoalCard(g, i, () => { S.goals.splice(i, 1); renderGoals(); })));
+      if (S.goals.length < 5) {
+        const addGoal = h("button", { class: "add-link" }, "+ Add goal (up to 5)");
+        addGoal.addEventListener("click", () => { S.goals.push(blankCopmGoal()); renderGoals(); });
+        goalsBox.append(addGoal);
+      }
+    }
+    renderGoals();
+    const back = h("button", {}, "Back"); back.addEventListener("click", () => openPatient(p.id, "copm"));
+    const save = h("button", { class: "primary" }, "Save COPM goal set");
+    save.addEventListener("click", async () => {
+      try {
+        const copmData = { date: date.value, reassessDate: reassessDate.value, respondent: respondent.value,
+          goals: S.goals.map((g) => ({ area: g.area, description: (g.description || "").trim(), importance: g.importance, performanceInitial: g.performanceInitial, satisfactionInitial: g.satisfactionInitial, performanceReassess: g.performanceReassess, satisfactionReassess: g.satisfactionReassess })) };
+        await call("saveCopm", { patientId: p.id, copm: copmData, id: existing ? existing.id : null });
+        openPatient(p.id, "copm");
+      } catch (e) { setErr(err, e.message); }
+    });
+    main.append(h("div", { class: "row" }, h("h1", { class: "grow" }, existing ? "Edit COPM goal set" : "New COPM goal set"), back),
+      datalist("dl-copm-1-10", Array.from({ length: 10 }, (_, i) => String(i + 1))),
+      h("div", { class: "panel" }, h("div", { class: "grid" }, field("Date", date), field("Who is rating", respondent), field("Reassessment date (optional, fill in later)", reassessDate))),
+      goalsBox, err, h("div", { class: "row", style: "margin-top:10px" }, save));
   }
 
   /// <param name="ctx">Set when the scale is an outcome measure of an episode of care (decision support): { episodeId, onDone }.</param>

@@ -6,8 +6,9 @@ from django.shortcuts import render
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
-from . import clinical, exercise_library, store, telereha
+from . import clinical, copm, exercise_library, store, telereha
 from .clinical import ClinicalError
+from .copm import CopmError
 from .decision import data as decision
 from .decision.data import DecisionError
 from .exercise_library import LibraryError
@@ -128,6 +129,16 @@ def _run(cmd, args):
         return telereha.start_session(_s(args, "patientId"))
     if cmd == "telerehaSessions":
         return telereha.list_sessions(_s(args, "patientId"))
+
+    if cmd == "copmList":
+        return copm.list_for(_s(args, "patientId"))
+    if cmd == "copm":
+        return copm.get(_s(args, "id"))
+    if cmd == "saveCopm":
+        return copm.save(_s(args, "patientId"), args.get("copm") or {}, args.get("id") or None)
+    if cmd == "deleteCopm":
+        copm.delete(_s(args, "id"))
+        return {"deleted": True}
     raise ClinicalError("Unknown command.")
 
 
@@ -147,7 +158,7 @@ def bridge(request):
     try:
         data = _run(cmd, args)
         return JsonResponse({"id": rid, "ok": True, "data": data})
-    except (ClinicalError, DecisionError, LibraryError, TelerehaError) as e:
+    except (ClinicalError, DecisionError, LibraryError, TelerehaError, CopmError) as e:
         return JsonResponse({"id": rid, "ok": False, "error": str(e)})
     except Exception as e:  # noqa: BLE001 - mirrors the desktop app's catch-all, shown to the user as a plain message
         return JsonResponse({"id": rid, "ok": False, "error": f"Something went wrong: {e}"})

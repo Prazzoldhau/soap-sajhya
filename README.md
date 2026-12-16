@@ -77,6 +77,19 @@ and wired in too - needs a `LIBRARY_KEY` environment variable (ask whoever looks
 one); without it, both the Telereha exercise panel's pictures and the Treatment plan's own Library tab
 say plainly that a key is needed, rather than failing silently.
 
+**Goal setting** (`clinic/copm.py`): a "Goals (COPM)" tab per patient, structured the way the Canadian
+Occupational Performance Measure is - the patient, or a parent/caregiver speaking for a child, names up
+to five everyday problem activities across self-care, productivity and leisure in their own words, rates
+how important each one is, then rates their current performance of it and satisfaction with that
+performance, all 1-10; the same goals are re-rated at a later visit and the change in performance and
+satisfaction is scored (Law et al.: a change of 2 or more points, averaged across goals, counts as
+clinically important). This is a from-scratch implementation of that published scoring structure, not
+the licensed COPM Inc. form or its interview script - there's no fixed item list to reproduce, since
+every goal is patient-generated text, so (unlike a scale with fixed copyrighted item wording) nothing
+here needed to be left as a total-entry-only field. Reached from its own tab or as a quick link from
+Telereha's forms panel. No new
+migration needed - like Telereha, it's just a new `kind` on the existing generic document store.
+
 ## What's deferred to a later phase
 
 A true editable .docx export of plans/handouts beyond today's browser print-to-PDF, and licensing.
