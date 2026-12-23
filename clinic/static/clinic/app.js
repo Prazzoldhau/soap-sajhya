@@ -615,6 +615,7 @@
       { kind: "pain", row: "pain" }, { ...TEXT("painLocation", "Pain location", 1), viewOnly: true }, { key: "painSpread", label: "Pain spread", kind: "radio", options: P.PAIN_SPREAD, row: "pain" },
       { key: "painCharacter", label: "Pain character", kind: "multi", options: P.PAIN_CHARACTERS },
       { key: "aggravating", label: "Aggravating factors", kind: "multi", options: P.AGGRAVATING_FACTORS }, { key: "easing", label: "Relieving factors", kind: "multi", options: P.RELIEVING_FACTORS }, { key: "pattern24h", label: "24-hour pattern", kind: "multi", options: P.PATTERN_24H },
+      { ...TEXT("morningStiffnessMin", "Morning stiffness (minutes)", 1), row: "stiffness" },
       { kind: "heading", label: "Red flags and medical history" }, { kind: "flags" }, TEXT("medicalHistory", "Medical history / medicines"), { key: "medicalConditions", label: "Medical conditions", kind: "multi", options: P.MEDICAL_CONDITIONS }, { ...TEXT("functionalLimits", "Functional limits: notes"), viewOnly: true }, { kind: "limits", viewOnly: true }, { kind: "heading", label: "Goals" }, { key: "patientGoals", label: "Patient's goals", kind: "multi", options: P.PATIENT_GOALS, otherLabel: "Specific goals, in the patient's own words" }] },
     { letter: "O", title: "Objective", fields: [
       { ...TEXT("vitals", "Vitals (recorded earlier)", 2), viewOnly: true }, { kind: "vitals" },
@@ -874,15 +875,18 @@
     secS.querySelector(".grid").prepend(h("div", { class: "span" }, field("Speciality", specSelect, "Orthopaedic is the usual form. The other specialities change the history and observation questions.")));
     let showPain = false, showOrtho = false;
     const choicesTitled = (root, titles) => [...root.querySelectorAll(".choice")].filter((c) => titles.includes((c.querySelector("h3") || {}).textContent));
-    const painEls = () => [...secS.querySelectorAll(".fields-row.row-pain"), ...choicesTitled(secS, ["Pain character", "Aggravating factors", "Relieving factors", "24-hour pattern"])];
+    const painEls = () => [...secS.querySelectorAll(".fields-row.row-pain, .fields-row.row-stiffness"), ...choicesTitled(secS, ["Pain character", "Aggravating factors", "Relieving factors", "24-hour pattern"])];
     const orthoEls = () => [...choicesTitled(secO, ["Posture", "Limb length discrepancy"]), ...[...secO.querySelectorAll("label.f")].filter((l) => l.innerText.trim().startsWith("Limb length:"))];
     const painBtn = h("button", { type: "button", class: "more-btn hidden" }, "Show the pain questions"), orthoBtn = h("button", { type: "button", class: "more-btn hidden" }, "Show posture and limb length");
     const firstPain = secS.querySelector(".fields-row.row-pain"), firstOrtho = choicesTitled(secO, ["Posture"])[0];
     if (firstPain) firstPain.parentNode.insertBefore(painBtn, firstPain);
     if (firstOrtho) firstOrtho.parentNode.insertBefore(orthoBtn, firstOrtho);
     const painTouched = (k) => !!(inputs[k] && inputs[k].dataset.touched === "1");
-    const painFilled = () => painTouched("painNow") || painTouched("painBest") || painTouched("painWorst") || ["painSpread", "painCharacter", "aggravating", "easing", "pattern24h"].some((k) => groups[k] && groups[k].get());
+    const painFilled = () => painTouched("painNow") || painTouched("painBest") || painTouched("painWorst") || ["painSpread", "painCharacter", "aggravating", "easing", "pattern24h"].some((k) => groups[k] && groups[k].get()) || !!(inputs.morningStiffnessMin && inputs.morningStiffnessMin.value.trim());
     const orthoFilled = () => ["posture", "limbLengthDiscrepancy"].some((k) => groups[k] && groups[k].get()) || !!(inputs.limbLengthDetail && inputs.limbLengthDetail.value.trim());
+    // Irritability (the Severity/Irritability/Nature concept from orthopedic manual therapy) is an Orthopaedic-specific
+    // idea, not a general one, so - like the general Red flags/medical history box above - it hides for every other speciality
+    const irritabilityEls = () => choicesTitled(secA, ["Irritability"]);
     const applySpecialty = () => {
       const spec = specSelect.value;
       Object.entries(specBoxes).forEach(([k, box]) => box.classList.toggle("hidden", k.split(":")[1] !== spec));
@@ -892,15 +896,16 @@
       painBtn.classList.toggle("hidden", !hidePain); orthoBtn.classList.toggle("hidden", !hideOrtho);
       if (secOGrid) secOGrid.classList.toggle("neuro-first", spec !== "ortho");
       if (generalRFBox) generalRFBox.classList.toggle("hidden", spec !== "ortho");
+      irritabilityEls().forEach((e) => e.classList.toggle("hidden", spec !== "ortho"));
     };
     painBtn.addEventListener("click", () => { showPain = true; applySpecialty(); }); orthoBtn.addEventListener("click", () => { showOrtho = true; applySpecialty(); });
     // a field whose ticked options follow the speciality: the usual (orthopaedic) list is the one already on the form, and a list of its own replaces it for each other
     // speciality (one is shown at a time, and what is saved comes from the one shown); used for the patient's goals, the problem list and the contributing factors
-    const bindToSpeciality = (key, otherLabel, byCode) => {
+    const bindToSpeciality = (key, otherLabel, byCode, kind = "multi") => {
       const base = groups[key], all = { ortho: base };
       Object.entries(byCode).forEach(([code, list]) => {
         if (code === "ortho") return;   // the orthopaedic list is already the field built from the form
-        const g = choiceGroup({ key, label: base.label, kind: "multi", options: list, otherLabel }, (f.speciality || "ortho") === code ? f[key] : "");
+        const g = choiceGroup({ key, label: base.label, kind, options: list, otherLabel }, (f.speciality || "ortho") === code ? f[key] : "");
         g.el.classList.add("hidden"); all[code] = g; base.el.parentNode.insertBefore(g.el, base.el.nextSibling);
       });
       const active = () => all[specSelect.value] || base;
@@ -914,6 +919,10 @@
     groups.problemList.label = "Problem list"; groups.contributing.label = "Contributing factors";
     const showProblemList = bindToSpeciality("problemList", undefined, byTitle(P.PROBLEM_LIST_GROUPS));
     const showContributing = bindToSpeciality("contributing", undefined, byTitle(P.CONTRIBUTING_GROUPS));
+    // Prognosis is "radio" (one choice), not "multi" - Neurology gets its own recovery-trajectory wording
+    // (stroke/SCI/progressive conditions don't map well to Orthopaedic's Excellent..Poor), everyone else keeps the Orthopaedic list
+    groups.prognosis.label = "Prognosis";
+    const showPrognosis = bindToSpeciality("prognosis", undefined, P.PROGNOSIS_BY_SPECIALITY, "radio");
     // choosing a speciality also ticks its reason for the special tests, and choosing another one unticks it again (a reason ticked by hand is left alone)
     const SPEC_REASON = { sports: "sports", neuro: "neuro", paediatric: "paediatric", cardiopulmonary: "cardiopulmonary", geriatric: "geriatric", womens_health: "womens_health" };
     let autoReason = null;
@@ -923,8 +932,8 @@
       const want = SPEC_REASON[specSelect.value];
       if (want && !reasonsPick.get().includes(want)) { reasonsPick.set(want, true); autoReason = want; }
     };
-    specSelect.addEventListener("change", () => { showPain = false; showOrtho = false; syncReason(); showGoals(); showProblemList(); showContributing(); applySpecialty(); });
-    showGoals(); showProblemList(); showContributing();
+    specSelect.addEventListener("change", () => { showPain = false; showOrtho = false; syncReason(); showGoals(); showProblemList(); showContributing(); showPrognosis(); applySpecialty(); });
+    showGoals(); showProblemList(); showContributing(); showPrognosis();
     applySpecialty();
     // the structured assessment of decision support sits inside the note, in the Objective tab; its answers are stored once, in the episode
     const testsHost = h("div");   // the special tests of the structured assessment are placed here by the assessment block
@@ -1199,6 +1208,7 @@
       if (has(f.aggravating)) { sentences.push(`${subject} is aggravated by ${items(f.aggravating)}.`); subject = "It"; }
       if (has(f.easing)) sentences.push(`${subject} is relieved by ${items(f.easing)}.`);
       if (has(f.pattern24h)) sentences.push(`The 24-hour pattern is ${items(f.pattern24h, PATTERN_WORDS)}.`);
+      if (has(f.morningStiffnessMin)) sentences.push(`Morning stiffness lasts about ${bare(f.morningStiffnessMin)} minutes.`);
       const reasons = reasonLabels(f.visitReasons).join(", ");
       blocks = [para(reasons ? [h("b", {}, "Reason for visit: "), reasons + (has(f.reasonForVisit) ? "; " + flatText(f.reasonForVisit) : ".") + " "] : lab("Reason for visit", f.reasonForVisit), sentences.length ? sentences.join(" ") + " " : null),
         para(Object.keys(f.redFlags || {}).length ? [h("b", {}, "Red flags reported: "), Object.keys(f.redFlags).map((k) => flagNames[k] || k).join(", ") + ". "] : null, lab("Medical conditions", f.medicalConditions), lab("Medical history / medicines", f.medicalHistory)),
